@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+
+version: '3'
+
+vars:
+  GREETING: Hello, world!
+
+tasks:
+  default:
+    desc: List commands
+    cmds:
+      - task --list
+    silent: true
+
+  build-agent-container:
+    desc: Rebuild the agent container
+    dir: agent
+    cmds:
+      - docker compose build agent
+
+  run-agent-shell:
+    desc: Run the agent in its container
+    dir: agent
+    cmds:
+      - docker compose run agent
+
+  run-agent:
+    desc: Run the agent in its container
+    dir: agent
+    cmds:
+      - docker compose run agent "pushd /workspace && claude"
