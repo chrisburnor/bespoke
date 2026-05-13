@@ -11,6 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         docker.io \
         git \
         gosu \
+        vim \
     && rm -rf /var/lib/apt/lists/*
 
 # ── Claude Code ────────────────────────────────────────────────────────────────
@@ -22,7 +23,12 @@ RUN npm install -g @anthropic-ai/claude-code
 ARG AGENT_UID=1000
 ARG AGENT_GID=1000
 
-RUN groupadd -g ${AGENT_GID} agent \
+# RUN groupadd -g ${AGENT_GID} agent \
+    # && useradd -m -u ${AGENT_UID} -g ${AGENT_GID} -s /bin/bash agent
+
+RUN if ! getent group ${AGENT_GID} > /dev/null 2>&1; then \
+        groupadd -g ${AGENT_GID} agent; \
+    fi \
     && useradd -m -u ${AGENT_UID} -g ${AGENT_GID} -s /bin/bash agent
 
 # ── Agent home ────────────────────────────────────────────────────────────────
@@ -30,13 +36,15 @@ RUN groupadd -g ${AGENT_GID} agent \
 # copied into the container's /home/agent. Create agent/home/.gitkeep in the
 # repo if this directory does not yet exist.
 COPY agent/home/ /home/agent/
-RUN chown -R agent:agent /home/agent
+RUN chown -R ${AGENT_UID}:${AGENT_GID} /home/agent
+# RUN chown -R agent:agent /home/agent
 
 # ── Workspace ─────────────────────────────────────────────────────────────────
 # The repo is mounted here at runtime by docker-compose. Creating the directory
 # here ensures it exists and the entrypoint can chown it before dropping privs.
-RUN mkdir -p /workspace
-WORKDIR /workspace
+RUN mkdir -p /workspace && chown ${AGENT_UID}:${AGENT_GID} /workspace
+# RUN mkdir -p /workspace
+# WORKDIR /workspace
 
 # ── Entrypoint ────────────────────────────────────────────────────────────────
 COPY entrypoint.sh /entrypoint.sh

@@ -22,7 +22,14 @@ TARGET_GID=${HOST_GID:-$CURRENT_GID}
 TARGET_UID=${HOST_UID:-$CURRENT_UID}
 
 if [ "$TARGET_GID" != "$CURRENT_GID" ]; then
-    groupmod -g "$TARGET_GID" agent
+    # groupmod -g "$TARGET_GID" agent
+    if getent group "$TARGET_GID" > /dev/null 2>&1; then
+        # Target GID already exists in the container (e.g. macOS staff = 20).
+        # Just reassign the agent user's primary group rather than renumbering.
+        usermod -g "$TARGET_GID" agent
+    else
+        groupmod -g "$TARGET_GID" agent
+    fi
 fi
 
 if [ "$TARGET_UID" != "$CURRENT_UID" ]; then
@@ -30,7 +37,9 @@ if [ "$TARGET_UID" != "$CURRENT_UID" ]; then
 fi
 
 # ── Fix ownership of mutable directories ──────────────────────────────────────
-chown -R agent:agent /home/agent /workspace
+# chown -R agent:agent /home/agent /workspace
+chown -R ${TARGET_UID}:${TARGET_GID} /home/agent
+find /workspace -mindepth 1 -maxdepth 1 ! -name '.git' -exec chown -R ${TARGET_UID}:${TARGET_GID} {} +
 
 # ── Drop to agent user and exec ───────────────────────────────────────────────
 exec gosu agent "$@"
