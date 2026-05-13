@@ -1,31 +1,41 @@
-# yaml-language-server: $schema=https://taskfile.dev/schema.json
-
 version: '3'
 
-vars:
-  GREETING: Hello, world!
+# HOST_UID and HOST_GID are resolved once at parse time and forwarded to every
+# task that talks to Docker, so the container agent user always matches the
+# host user running the task.
+env:
+  HOST_UID:
+    sh: id -u
+  HOST_GID:
+    sh: id -g
 
 tasks:
-  default:
-    desc: List commands
-    cmds:
-      - task --list
-    silent: true
 
-  build-agent-container:
-    desc: Rebuild the agent container
-    dir: agent
+  build:
+    desc: Build the agent container image.
     cmds:
-      - docker compose build agent
+      - docker compose build
 
-  run-agent-shell:
-    desc: Run the agent in its container
-    dir: agent
+  shell:
+    desc: Open an interactive bash shell inside the agent container.
     cmds:
-      - docker compose run agent
+      - docker compose run --rm agent /bin/bash
 
-  run-agent:
-    desc: Run the agent in its container
-    dir: agent
+  run:
+    desc: Run Claude Code inside the agent container (default entrypoint).
+    summary: |
+      Starts the agent container and launches Claude Code. Pass a prompt
+      directly with the PROMPT variable:
+
+        task run PROMPT="refactor the config package"
+
+      If PROMPT is omitted, Claude Code opens in interactive mode.
+    vars:
+      PROMPT: '{{.PROMPT | default ""}}'
     cmds:
-      - docker compose run agent "pushd /workspace && claude"
+      - |
+        if [ -n "{{.PROMPT}}" ]; then
+          docker compose run --rm agent claude --print "{{.PROMPT}}"
+        else
+          docker compose run --rm agent
+        fi
