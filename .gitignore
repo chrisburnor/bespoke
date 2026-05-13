@@ -1,0 +1,8 @@
+.env
+agent/claude-config
+agent/agent-home/.claude
+agent/agent-home/.npm
+agent/agent-home/.bash_history
+agent/agent-home/.cache
+agent/agent-home/.claude.json
+.DS_Store
