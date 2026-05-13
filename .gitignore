@@ -5,4 +5,5 @@ agent/home/.npm
 agent/home/.bash_history
 agent/home/.cache
 agent/home/.claude.json
+.claude/
 .DS_Store
