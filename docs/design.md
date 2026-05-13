@@ -354,3 +354,5 @@ The following tools address overlapping concerns and should be understood before
    how do they coordinate? A shared rate limit broker process is one approach. Deferred post-MVP.
 
 6. **Agent vs Bespoke Orchestration**: A number of the requirements including cost controls, audit trail, context insight, prompt queue, information source control, escalation, planning, and oversight are more properly owned and handled by the agents themselves (or whatever system is used inside the runtime to orchestrate them). It is worth calling these requirements out explicitly as they are requirements of the user, but they are not properly requirements of bespoke itself. Exactly where this line is drawn and how bespoke enables these requirements is an open quesiton.
+
+7. **Default Configurations File location**: Where and how should the application define the defaults for Dockerfiles, .vimrc, .zshrc, .zsh_profile, .claude.md, entrypoint.sh, docker-compose.yaml, and all the other non-code files that are used.
