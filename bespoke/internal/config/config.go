@@ -15,6 +15,24 @@ import (
 // $BESPOKE_HOME.
 const Filename = "bespoke_config.toml"
 
+const (
+	envBespokeHome = "BESPOKE_HOME"
+	defaultHomeRel = ".config/bespoke"
+)
+
+// Home returns the resolved $BESPOKE_HOME directory, falling back to
+// ~/.config/bespoke if the env var is unset.
+func Home() (string, error) {
+	if h := os.Getenv(envBespokeHome); h != "" {
+		return h, nil
+	}
+	u, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(u, defaultHomeRel), nil
+}
+
 // Global is the schema for $BESPOKE_HOME/bespoke_config.toml.
 type Global struct {
 	Defaults   Defaults   `mapstructure:"defaults"`
