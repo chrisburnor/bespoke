@@ -1,24 +1,14 @@
 # Bespoke
 
-Bespoke is a command-line tool for managing agentic coding workflows. It provides a professional,
-reproducible, and secure execution environment for AI coding agents working on software projects.
+Bespoke is a command-line tool for managing agentic coding workflows. It provides a professional, reproducible, and secure execution environment for AI coding agents working on software projects.
 
 ## Philosophy
 
-Most guides and default setups for agentic coding assume a "hobbyist" setup where the agent runs
-locally with all the access and privileges of the host user. Beyond the security concerns of an
-agent with access to personal information, this creates tight coupling between the LLM model, the
-agent, the project being worked on, and the machine it runs on.
+Most guides and default setups for agentic coding assume a "hobbyist" setup where the agent runs locally with all the access and privileges of the host user. Beyond the security concerns of an agent with access to personal information, this creates tight coupling between the LLM model, the agent, the project being worked on, and the machine it runs on.
 
-Bespoke treats agents as any other developer on a team. Just as a new human developer is given a
-machine, a repository, documentation, and a bootstrap script to get started — an agent should be
-given the same. The human developer's laptop configuration is irrelevant to the project; similarly,
-Bespoke keeps the host machine, the execution environment, and the project completely decoupled.
+Bespoke treats agents as any other developer on a team. Just as a new human developer is given amachine, a repository, documentation, and a bootstrap script to get started — an agent should be given the same. The human developer's laptop configuration is irrelevant to the project; similarly, Bespoke keeps the host machine, the execution environment, and the project completely decoupled.
 
-The closest analogies are tools like Ansible or Chef — infrastructure management tools — but
-applied to development workflow architecture rather than production execution architecture. Bespoke
-is not an IDE replacement. IDEs are complex, human-facing tools; agents don't need them. Bespoke
-is the layer that gives agents a clean, consistent, auditable place to work.
+The closest analogies are tools like Ansible or Chef — infrastructure management tools — but applied to development workflow architecture rather than production execution architecture. Bespoke is not an IDE replacement. IDEs are complex, human-facing tools; agents don't need them. Bespoke is the layer that gives agents a clean, consistent, auditable place to work.
 
 ### Non-Goals
 
@@ -26,60 +16,39 @@ is the layer that gives agents a clean, consistent, auditable place to work.
 - Any GUI. Bespoke is a purely command-line system.
 - Replacing or reimplementing agents. Bespoke wraps and configures existing agents.
 - Prescribing how a repository is structured beyond a minimal convention for docs and bootstrap.
-- Cost controls, audit trails, escalation, context management, prompt queues, and information
-  source control. These are user-level concerns but are properly owned by the agent or orchestrator
-  running inside the runtime, not by Bespoke. Bespoke enables them by making it easy to configure
-  and shell into any agent environment; it does not implement them. (Analogously, Ansible does not
-  tell Gunicorn where to write its logs.)
+- Cost controls, audit trails, escalation, context management, prompt queues, and information source control. These are user-level concerns but are properly owned by the agent or orchestrator running inside the runtime, not by Bespoke. Bespoke enables them by making it easy to configure and shell into any agent environment; it does not implement them. (Analogously, Ansible does not tell Gunicorn where to write its logs.)
 
 ---
 
 ## Core Concepts
 
-Bespoke is built around three decoupled concepts. Understanding their separation is essential to
-understanding the design.
+Bespoke is built around three decoupled concepts. Understanding their separation is essential to understanding the design.
 
 ### Runtime
 
-A runtime defines the container topology that the agent executes inside. This is the infrastructure
-layer: what OS packages are available, how containers are networked, how the workspace is mounted.
-A runtime is defined by a `Dockerfile`, a `docker-compose.yml`, and a set of supporting files
-(entrypoint script, agent dotfiles, runtime config).
+A runtime defines the container topology that the agent executes inside. This is the infrastructure layer: what OS packages are available, how containers are networked, how the workspace is mounted. A runtime is defined by a `Dockerfile`, a `docker-compose.yml`, and a set of supporting files (entrypoint script, agent dotfiles, runtime config).
 
 The runtime answers: *what does the execution environment look like?*
 
-The runtime has no knowledge of agents, models, or projects. It defines a ceiling of what is
-available; the bootstrap script (defined in the profile) installs within that ceiling for a
-specific repository.
+The runtime has no knowledge of agents, models, or projects. It defines a ceiling of what is available; the bootstrap script (defined in the profile) installs within that ceiling for a specific repository.
 
-Runtimes can be host-managed (stored in `$BESPOKE_HOME/runtimes/<name>/`) or project-local
-(stored in `.bespoke/runtime/` inside the repository). A project-local runtime has no name; its
-presence is implicit.
+Runtimes can be host-managed (stored in `$BESPOKE_HOME/runtimes/<name>/`) or project-local (stored in `.bespoke/runtime/` inside the repository). A project-local runtime has no name; its presence is implicit.
 
 ### Profile
 
-A profile defines how Bespoke behaves when working in a given context: which commands to use for
-the agent and shell, where to find the bootstrap script, what documentation is available, and
-which runtime to use.
+A profile defines how Bespoke behaves when working in a given context: which commands to use for the agent and shell, where to find the bootstrap script, what documentation is available, and which runtime to use.
 
 The profile answers: *how does the agent work in this context?*
 
-A profile references a runtime but is otherwise independent of it. Profiles can be host-managed
-(stored in `$BESPOKE_HOME/profiles/<name>/profile.toml`) or project-managed (stored in the
-repository itself as `.bespoke/profile.toml`).
+A profile references a runtime but is otherwise independent of it. Profiles can be host-managed (stored in `$BESPOKE_HOME/profiles/<name>/profile.toml`) or project-managed (stored in the repository itself as `.bespoke/profile.toml`).
 
 ### Repository (Repo)
 
-The repository is simply the directory being worked on. It is mounted into the runtime at
-`/workspace/src`. Bespoke makes no assumptions about the repository's structure or version control
-system. A repo may use Git, another VCS, or no VCS at all.
+The repository is simply the directory being worked on. It is mounted into the runtime at `/workspace/src`. Bespoke makes no assumptions about the repository's structure or version control system. A repo may use Git, another VCS, or no VCS at all.
 
 The repo answers: *what is the agent working on?*
 
-Repositories are completely agnostic to Bespoke. A repo is a valid Bespoke target whether or not
-it has ever heard of Bespoke. The one convention Bespoke encourages (but does not require) is a
-`docs/` directory for project context and a `bootstrap.sh` for environment initialization —
-practices that are good hygiene for human developers too.
+Repositories are completely agnostic to Bespoke. A repo is a valid Bespoke target whether or not it has ever heard of Bespoke. The one convention Bespoke encourages (but does not require) is a `docs/` directory for project context and a `bootstrap.sh` for environment initialization — practices that are good hygiene for human developers too.
 
 ### How They Relate
 
@@ -104,55 +73,39 @@ bespoke agent run [--profile <name>] <repo-path>
 - The agent user's UID and GID default to the host user's UID and GID to avoid filesystem
   ownership conflicts with the mounted repository.
 - The host filesystem is only accessible through explicitly defined mounts.
-- Secrets and credentials are injected via environment variables, never baked into images or
-  config files.
+- Secrets and credentials are injected via environment variables, never baked into images or config files.
 
 ### Reusability
 
-- A runtime can be shared across many repositories. Users should not need to define a new runtime
-  for every project.
+- A runtime can be shared across many repositories. Users should not need to define a new runtime for every project.
 - A profile can be shared across similar projects and overridden per-repository.
-- Project-managed profiles (`.bespoke/profile.toml` in the repo) allow repositories to be
-  self-describing without requiring host-level setup.
+- Project-managed profiles (`.bespoke/profile.toml` in the repo) allow repositories to be self-describing without requiring host-level setup.
 
 ### Repository Bootstrap
 
-- Any repository intended for agentic development should provide a `bootstrap.sh` script that
-  installs all project-level dependencies (language toolchains, virtual environments, OS packages,
-  services, etc.).
-- This is good practice for human developers as well and replaces the fragile convention of
-  listing setup steps in a README.
-- The bootstrap script path is configured in the profile and defaults to `./bootstrap.sh` relative
-  to the repository root.
-- Bootstrap is run explicitly via `bespoke agent bootstrap`, not automatically on `bespoke agent
-  run`. Bootstrap can be time-consuming, is not always idempotent, and typically only needs to run
-  once per environment setup.
-- Bootstrap runs as the agent user by default. `--privileged` runs it as the privileged user for
-  cases that require installing OS-level dependencies. Keeping the default unprivileged encourages
-  runtimes that do not require root access for project setup.
+- Any repository intended for agentic development should provide a `bootstrap.sh` script that installs all project-level dependencies (language toolchains, virtual environments, OS packages, services, etc.).
+- This is good practice for human developers as well and replaces the fragile convention of listing setup steps in a README.
+- The bootstrap script path is configured in the profile and defaults to `./bootstrap.sh` relative to the repository root.
+- Bootstrap is run explicitly via `bespoke agent bootstrap`, not automatically on `bespoke agent run`. Bootstrap can be time-consuming, is not always idempotent, and typically only needs to run once per environment setup.
+- Bootstrap runs as the agent user by default. `--privileged` runs it as the privileged user for cases that require installing OS-level dependencies. Keeping the default unprivileged encourages runtimes that do not require root access for project setup.
 
 ### Parallelization
 
 - Multiple agents should be able to work on the same repository simultaneously.
 - Each agent works on its own branch and submits work for review before merging.
-- VCS integration (branching, PR creation) is a profile-level optional feature, not a core
-  assumption. Repositories without VCS simply have agents work in the directory directly.
+- VCS integration (branching, PR creation) is a profile-level optional feature, not a core assumption. Repositories without VCS simply have agents work in the directory directly.
 - Parallelization is out of scope for the MVP.
 
 ### Oversight
 
 - All agent-produced work on working branches must be reviewable by a human before merging.
-- The system should support structured escalation: when an agent is stuck, it flags to the user
-  rather than looping indefinitely. This is the responsibility of the agent configuration, not
-  Bespoke itself.
+- The system should support structured escalation: when an agent is stuck, it flags to the user rather than looping indefinitely. This is the responsibility of the agent configuration, not Bespoke itself.
 
 ### Agent and Model Agnosticism
 
 - The repository must not know or care which agent or model is being used.
 - The profile specifies the agent command; the repository sees only a developer doing work.
-- The agent is configurable to any supported LLM via OpenRouter or direct API, to support
-  requirements around open-weight models, local models, or models meeting specific compliance
-  criteria (e.g. non-cloud, non-Chinese, American-hosted).
+- The agent is configurable to any supported LLM via OpenRouter or direct API, to support requirements around open-weight models, local models, or models meeting specific compliance criteria (e.g. non-cloud, non-Chinese, American-hosted).
 
 ---
 
@@ -273,10 +226,7 @@ gid = ""
 
 ### Entrypoint
 
-The runtime's `entrypoint.sh` is the fixed entry point for all agent and shell invocations. It
-sources `setup.sh` if present (for environment-level setup such as starting Xvfb), then runs the
-command passed in via the `CMD` environment variable. `CMD` is set by Bespoke from
-`profile.toml`'s `agent_command` or `shell_command` depending on the subcommand invoked.
+The runtime's `entrypoint.sh` is the fixed entry point for all agent and shell invocations. It sources `setup.sh` if present (for environment-level setup such as starting Xvfb), then runs the command passed in via the `CMD` environment variable. `CMD` is set by Bespoke from `profile.toml`'s `agent_command` or `shell_command` depending on the subcommand invoked.
 
 ```bash
 #!/bin/bash
@@ -300,8 +250,7 @@ Bespoke is a standalone CLI tool, not a Taskfile wrapper. This gives it a proper
 `$BESPOKE_HOME` configuration hierarchy and context-aware profile resolution that a
 project-level task runner cannot provide.
 
-The Taskfile in a repository remains for project-level tasks (`task build`, `task test`,
-`task lint`) and has no awareness of Bespoke. This keeps the repository fully agent-agnostic.
+The Taskfile in a repository remains for project-level tasks (`task build`, `task test`, `task lint`) and has no awareness of Bespoke. This keeps the repository fully agent-agnostic.
 
 Bespoke has two operational modes:
 
@@ -324,28 +273,22 @@ bespoke agent shell     [--profile <name> | --profile-path <path>] [--privileged
 bespoke agent bootstrap [--profile <name> | --profile-path <path>] [--privileged] <repo-path>
 ```
 
-All three execution commands accept the same profile resolution flags. `--profile` and
-`--profile-path` are mutually exclusive.
+All three execution commands accept the same profile resolution flags. `--profile` and `--profile-path` are mutually exclusive.
 
 #### `bespoke agent run`
 
-Mounts the repository at `/workspace/src`, starts the runtime, and launches the agent interactive
-session using `agent_command` from the profile. Drops the user into the agent's REPL.
+Mounts the repository at `/workspace/src`, starts the runtime, and launches the agent interactive session using `agent_command` from the profile. Drops the user into the agent's REPL.
 
 #### `bespoke agent shell`
 
 Mounts the repository and starts the runtime, then opens an interactive shell using
-`shell_command` from the profile. Runs as the `agent` user by default. `--privileged` opens the
-shell as the privileged user (useful for debugging the runtime environment).
+`shell_command` from the profile. Runs as the `agent` user by default. `--privileged` opens the shell as the privileged user (useful for debugging the runtime environment).
 
 #### `bespoke agent bootstrap`
 
-Mounts the repository and starts the runtime, then executes the bootstrap script specified in the
-profile's `[bootstrap]` path. Runs as the `agent` user by default. `--privileged` runs as the
-privileged user, required for bootstrap scripts that install OS-level packages.
+Mounts the repository and starts the runtime, then executes the bootstrap script specified in the profile's `[bootstrap]` path. Runs as the `agent` user by default. `--privileged` runs as the privileged user, required for bootstrap scripts that install OS-level packages.
 
-Bootstrap is not run automatically by `bespoke agent run`. It is an explicit, operator-initiated
-step.
+Bootstrap is not run automatically by `bespoke agent run`. It is an explicit, operator-initiated step.
 
 ### Workspace Layout (inside the runtime)
 
@@ -359,8 +302,7 @@ step.
 
 ### Supported Agents
 
-Bespoke does not prescribe agents; the agent is defined entirely by `agent_command` in the
-profile. The following are the expected common cases:
+Bespoke does not prescribe agents; the agent is defined entirely by `agent_command` in the profile. The following are the expected common cases:
 
 1. Claude Code (`claude --dangerously-skip-permissions`)
 2. Codex CLI
@@ -368,9 +310,7 @@ profile. The following are the expected common cases:
 
 ### Model Routing
 
-Model selection is the responsibility of the agent and its configuration. OpenRouter is the
-expected default for multi-model support. Direct API access to Anthropic, OpenAI, and other
-providers is supported for users with compliance requirements around data routing.
+Model selection is the responsibility of the agent and its configuration. OpenRouter is the expected default for multi-model support. Direct API access to Anthropic, OpenAI, and other providers is supported for users with compliance requirements around data routing.
 
 ---
 
@@ -378,38 +318,26 @@ providers is supported for users with compliance requirements around data routin
 
 The following tools address overlapping concerns and should be understood before adding scope:
 
-- **Dagger Container-Use**: Solves parallel agent isolation via containerized Git worktrees. A
-  strong candidate for integration at the runtime layer rather than reimplementing. Deliberately
+- **Dagger Container-Use**: Solves parallel agent isolation via containerized Git worktrees. A strong candidate for integration at the runtime layer rather than reimplementing. Deliberately
   out of scope for the MVP.
 - **Docker Sandboxes**: Docker Desktop's built-in agent sandboxing. Tied to Docker Desktop (GUI)
   and not composable as a library. Informs the security model.
-- **DevContainers**: Team-standardized environments for IDEs. Solves the runtime standardization
-  problem but is IDE-coupled. The `.devcontainer/` convention is a useful reference for the
+- **DevContainers**: Team-standardized environments for IDEs. Solves the runtime standardization problem but is IDE-coupled. The `.devcontainer/` convention is a useful reference for the
   `.bespoke/` convention.
-- **LangGraph / AutoGen / CrewAI**: Multi-agent orchestration frameworks. Relevant to the planning
-  and parallelization requirements but operate at the model layer, not the infrastructure layer.
+- **LangGraph / AutoGen / CrewAI**: Multi-agent orchestration frameworks. Relevant to the planning and parallelization requirements but operate at the model layer, not the infrastructure layer.
 
 ---
 
 ## Open Questions
 
-1. **Code review tooling**: What command-line tools exist for reviewing, accepting, editing, and
-   returning agent-produced branches for feedback? This affects the oversight workflow design.
+1. **Code review tooling**: What command-line tools exist for reviewing, accepting, editing, and returning agent-produced branches for feedback? This affects the oversight workflow design.
 
-2. **GUI application testing**: Repositories that include GUI applications need agents to be able
-   to run and observe those applications. Running a headless display (e.g. Xvfb) inside the
-   runtime via `setup.sh` is the proposed approach. Needs validation.
+2. **GUI application testing**: Repositories that include GUI applications need agents to be able to run and observe those applications. Running a headless display (e.g. Xvfb) inside the runtime via `setup.sh` is the proposed approach. Needs validation.
 
-3. **OpenRouter alternatives**: Are there alternatives to OpenRouter worth supporting natively,
-   particularly for users with on-premises or air-gapped model requirements?
+3. **OpenRouter alternatives**: Are there alternatives to OpenRouter worth supporting natively, particularly for users with on-premises or air-gapped model requirements?
 
-4. **Per-project OS dependencies**: The runtime/bootstrap split (runtime defines the ceiling;
-   bootstrap installs within it) is the proposed resolution. Needs validation against real
-   projects with complex dependency graphs.
+4. **Per-project OS dependencies**: The runtime/bootstrap split (runtime defines the ceiling; bootstrap installs within it) is the proposed resolution. Needs validation against real projects with complex dependency graphs.
 
-5. **Rate limit coordination for parallel agents**: When multiple agents share an API quota,
-   how do they coordinate? A shared rate limit broker process is one approach. Deferred post-MVP.
+5. **Rate limit coordination for parallel agents**: When multiple agents share an API quota, how do they coordinate? A shared rate limit broker process is one approach. Deferred post-MVP.
 
-6. **Parallelization CLI surface**: Post-MVP, parallel agents will likely require a way to
-   address individual agent instances (e.g. `--agent-id`). The current single-instance design
-   should not preclude this. Deferred.
+6. **Parallelization CLI surface**: Post-MVP, parallel agents will likely require a way to address individual agent instances (e.g. `--agent-id`). The current single-instance design should not preclude this. Deferred.
