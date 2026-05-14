@@ -32,7 +32,7 @@ func NewProfile(name string) (string, error) {
 	} else if !os.IsNotExist(err) {
 		return "", err
 	}
-	g, err := config.LoadGlobal(home)
+	g, _, err := config.LoadGlobal(home)
 	if err != nil {
 		return "", err
 	}
