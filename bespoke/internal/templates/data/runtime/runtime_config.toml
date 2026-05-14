@@ -1,0 +1,16 @@
+[container]
+base = "node:20-slim"
+# TODO: After MVP Is it possible to parameterize apt-get packages?
+# packages = [
+#     "vim",
+# ]
+
+[users]
+privileged_user = "root"
+agent_user = "agent"
+
+[host]
+# Defaults to the host user's UID/GID at runtime to avoid ownership conflicts
+# with the repo mounted at /workspace/src. Override here if needed.
+uid = ""
+gid = ""
