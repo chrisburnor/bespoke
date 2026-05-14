@@ -67,11 +67,8 @@ bespoke agent run [--profile <name>] <repo-path>
 ### Security and Isolation
 
 - The agent must run inside a container with the minimum privileges needed to do its job.
-- Two users exist inside the runtime: a privileged user (`root` by default) and an unprivileged
-  agent user (`agent` by default). The bootstrap script runs as the privileged user; the agent
-  runs as the agent user.
-- The agent user's UID and GID default to the host user's UID and GID to avoid filesystem
-  ownership conflicts with the mounted repository.
+- Two users exist inside the runtime: a privileged user (`root` by default) and an unprivileged agent user (`agent` by default). The bootstrap script runs as the privileged user; the agent runs as the agent user.
+- The agent user's UID and GID default to the host user's UID and GID to avoid filesystem ownership conflicts with the mounted repository.
 - The host filesystem is only accessible through explicitly defined mounts.
 - Secrets and credentials are injected via environment variables, never baked into images or config files.
 
@@ -115,17 +112,17 @@ bespoke agent run [--profile <name>] <repo-path>
 
 ```
 $BESPOKE_HOME/               # default: ~/.config/bespoke
-  config.toml                # global defaults and named profile registry
+  bespoke_config.toml        # global defaults and named profile registry
   profiles/                  # host-managed profiles
-    <profile-name>/
-      profile.toml
+    <profile-name>.toml
+    <other-profile-name>.toml
   runtimes/                  # host-managed runtime definitions
     <runtime-name>/
       Dockerfile
       docker-compose.yml
       entrypoint.sh
       setup.sh               # optional; sourced by entrypoint for env setup (e.g. Xvfb)
-      bespoke_config.toml    # runtime-level config (users, UID/GID)
+      runtime_config.toml    # runtime-level config (users, UID/GID)
       agent/
         home/
           .zshrc
@@ -133,26 +130,7 @@ $BESPOKE_HOME/               # default: ~/.config/bespoke
           .zsh_profile
 ```
 
-Within a repository, a project-managed profile and optional project-local runtime live at:
-
-```
-<repo-root>/
-  .bespoke/
-    profile.toml             # project-managed profile
-    runtime/                 # project-local runtime (optional)
-      Dockerfile
-      docker-compose.yml
-      entrypoint.sh
-      setup.sh
-      bespoke_config.toml
-      agent/
-        home/
-          .zshrc
-          .vimrc
-          .zsh_profile
-  docs/                      # project context for all developers (human and agent)
-  bootstrap.sh               # environment initialization script
-```
+This allows for both global and project local bespoke configurations. For a project to be 'bespoke native' the default convention is to create a `.bespoke/` directory in the root of the project and use `.env` to configure `$BESPOKE_HOME` to `$PROJECT_ROOT/.bespoke/` 
 
 ### Environment Variables
 
@@ -168,9 +146,8 @@ context-aware and automatic (see below).
 When any `bespoke agent` command is invoked, the active profile is resolved in this order:
 
 1. `--profile-path <path>` CLI flag (explicit path; intended for CI and one-off invocations)
-2. `--profile <name>` CLI flag (looked up in the `[profiles]` section of `$BESPOKE_HOME/config.toml`)
-3. `.bespoke/profile.toml` in the repository directory
-4. Global defaults from `$BESPOKE_HOME/config.toml`
+2. `--profile <profile-name>` CLI flag (look for `<profile-name>.toml` in the `$BESPOKE_HOME/profiles/` directory. 
+3. The default profile from `$BESPOKE_HOME/bespoke_config.toml`
 
 ### Runtime Resolution Order
 
@@ -182,22 +159,19 @@ When a profile specifies a runtime by name, Bespoke resolves it in this order:
 ### Configuration Schema
 
 ```toml
-# $BESPOKE_HOME/config.toml — global defaults and named profile registry
+# $BESPOKE_HOME/bespoke_config.toml — global defaults and named profile registry
 [defaults]
 runtime = "base"
-
-[profiles]
-# Maps short names to host-managed profile paths for use with --profile
-my-rust-project = "rust-base"
+runtime_image = "node:20-slim"
+profile = "<project-name>" 
 
 [rate_limits]
 pause_threshold = 0.85       # pause at 85% of rate limit
 ```
 
 ```toml
-# profile.toml — profile-level configuration
+# profile-name.toml — profile-level configuration
 runtime = "rust-base"        # references $BESPOKE_HOME/runtimes/rust-base/
-                             # ignored if a project-local runtime exists at .bespoke/runtime/
 
 [agent]
 agent_command = "claude --dangerously-skip-permissions"
@@ -212,7 +186,14 @@ allowed_sources = ["docs.rs"]
 ```
 
 ```toml
-# bespoke_config.toml — runtime-level configuration (lives inside the runtime directory)
+# runtime_config.toml — runtime-level configuration (lives inside the runtime directory)
+[container]
+base = "node:20-slim"
+# TODO: After MVP Is it possible to parameterize apt-get packages?
+# packages = [
+#     "vim",
+# ]
+
 [users]
 privileged_user = "root"
 agent_user = "agent"
@@ -224,15 +205,116 @@ uid = ""
 gid = ""
 ```
 
-### Entrypoint
+### File Templates
+These are the default files:
+
+
+#### Dockerfile
+
+```
+FROM node:20-slim
+
+RUN apt-get update && apt-get install -y vim
+
+# Install Claude Code (swap this block to change agents)
+RUN npm install -g @anthropic-ai/claude-code
+
+# Create an unprivileged agent user
+RUN useradd -m agent
+WORKDIR /workspace
+
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+ENTRYPOINT ["/entrypoint.sh"]
+```
+
+#### Docker Compose
+
+```
+services:
+  agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # Bake the host uid/gid into the image at build time as defaults.
+        # The entrypoint remaps them again at run time, so this just keeps
+        # layer ownership clean for the common single-developer case.
+        AGENT_UID: ${HOST_UID:-1000}
+        AGENT_GID: ${HOST_GID:-1000}
+
+    environment:
+      # Forwarded to entrypoint for runtime uid/gid remapping.
+      HOST_UID: ${HOST_UID:-1000}
+      HOST_GID: ${HOST_GID:-1000}
+      # Claude Code / Anthropic credentials. Set in your shell or a .env file.
+      # Never commit credentials to the repository.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?ANTHROPIC_API_KEY must be set}
+      # Optional: override the model used by Claude Code.
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
+
+    volumes:
+      # Mount the repository into /workspace (read-write).
+      - .:/workspace
+
+    working_dir: /workspace
+
+    # Keep stdin open and allocate a pseudo-TTY so Claude Code's interactive
+    # UI renders correctly.
+    stdin_open: true
+    tty: true
+```
+
+#### Entrypoint
 
 The runtime's `entrypoint.sh` is the fixed entry point for all agent and shell invocations. It sources `setup.sh` if present (for environment-level setup such as starting Xvfb), then runs the command passed in via the `CMD` environment variable. `CMD` is set by Bespoke from `profile.toml`'s `agent_command` or `shell_command` depending on the subcommand invoked.
 
 ```bash
-#!/bin/bash
-set -e
+#!/usr/bin/env bash
+# entrypoint.sh
+#
+# Remaps the in-container agent user's uid/gid to match the host user so that
+# files written into the mounted /workspace have correct ownership on the host.
+# Then drops privileges and execs the supplied command as the agent user.
+#
+# Required env vars (passed by docker-compose / Taskfile):
+#   HOST_UID  — numeric uid of the host user
+#   HOST_GID  — numeric gid of the host user
+#
+# Optional env vars forwarded to Claude Code:
+#   ANTHROPIC_API_KEY
 
-[ -e setup.sh ] && source setup.sh
+set -euo pipefail
+
+# ── uid/gid remapping ──────────────────────────────────────────────────────────
+CURRENT_GID=$(id -g agent)
+CURRENT_UID=$(id -u agent)
+
+TARGET_GID=${HOST_GID:-$CURRENT_GID}
+TARGET_UID=${HOST_UID:-$CURRENT_UID}
+
+if [ "$TARGET_GID" != "$CURRENT_GID" ]; then
+    # groupmod -g "$TARGET_GID" agent
+    if getent group "$TARGET_GID" > /dev/null 2>&1; then
+        # Target GID already exists in the container (e.g. macOS staff = 20).
+        # Just reassign the agent user's primary group rather than renumbering.
+        usermod -g "$TARGET_GID" agent
+    else
+        groupmod -g "$TARGET_GID" agent
+    fi
+fi
+
+if [ "$TARGET_UID" != "$CURRENT_UID" ]; then
+    usermod -u "$TARGET_UID" agent
+fi
+
+# ── Fix ownership of mutable directories ──────────────────────────────────────
+# chown -R agent:agent /home/agent /workspace
+chown -R ${TARGET_UID}:${TARGET_GID} /home/agent
+find /workspace -mindepth 1 -maxdepth 1 ! -name '.git' -exec chown -R ${TARGET_UID}:${TARGET_GID} {} +
+
+# ── Drop to agent user and exec ───────────────────────────────────────────────
+exec gosu agent "[ -e setup.sh ] && source setup.sh"
 
 # CMD is set by docker compose from the profile's agent_command or shell_command.
 exec su -s /bin/bash -l agent -c "cd /workspace/src && $CMD"
@@ -257,13 +339,14 @@ Bespoke has two operational modes:
 **Setup** — creating and managing runtimes and profiles:
 
 ```
-bespoke runtime new <name>         # scaffold a new host-managed runtime in $BESPOKE_HOME
-bespoke runtime new --local        # scaffold a project-local runtime in .bespoke/runtime/
-                                   # error if both <name> and --local are provided
-bespoke profile new <name>         # scaffold a new host-managed profile in $BESPOKE_HOME
-bespoke profile new --local        # scaffold a project-managed profile at .bespoke/profile.toml
-                                   # error if both <name> and --local are provided
+bespoke runtime new <name>   # scaffold a new host-managed runtime in $BESPOKE_HOME
+bespoke profile new <name>   # scaffold a new host-managed profile in $BESPOKE_HOME
 ```
+
+- If `$BESPOKE_HOME` is not set, default to `~/.config/bespoke`
+- If there is no `bespoke_config.toml` in `$BESPOKE_HOME/` create it with defaults
+- If there is no `$BESPOKE_HOME/runtimes` directory, create it
+- If there is no `$BESPOKE_HOME/profiles` directory, create it
 
 **Execution** — running agents, opening shells, and bootstrapping repositories:
 
