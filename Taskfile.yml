@@ -16,6 +16,12 @@ tasks:
     cmds:
       - docker compose build
 
+  test:
+    desc: Run the bespoke CLI unit tests.
+    dir: bespoke
+    cmds:
+      - go test ./...
+
   shell:
     desc: Open an interactive bash shell inside the agent container.
     cmds:
