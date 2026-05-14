@@ -12,9 +12,10 @@ env:
 tasks:
 
   build:
-    desc: Build the agent container image.
+    desc: Run the bespoke CLI unit tests.
+    dir: bespoke
     cmds:
-      - docker compose build
+      - go build -o ../target/bespoke
 
   test:
     desc: Run the bespoke CLI unit tests.
@@ -22,18 +23,23 @@ tasks:
     cmds:
       - go test ./...
 
-  shell:
+  agent-shell:
     desc: Open an interactive bash shell inside the agent container.
     cmds:
       - docker compose run --rm agent /bin/bash
 
-  run:
+  agent-build:
+    desc: Build the agent container image.
+    cmds:
+      - docker compose build
+
+  agent-run:
     desc: Run Claude Code inside the agent container (default entrypoint).
     summary: |
       Starts the agent container and launches Claude Code. Pass a prompt
       directly with the PROMPT variable:
 
-        task run PROMPT="refactor the config package"
+        task agent PROMPT="refactor the config package"
 
       If PROMPT is omitted, Claude Code opens in interactive mode.
     vars:

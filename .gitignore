@@ -8,3 +8,5 @@ agent/home/.claude.json
 .claude/
 .DS_Store
 .bespoke/
+bespoke/bespoke
+target/
