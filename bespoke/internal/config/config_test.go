@@ -32,17 +32,42 @@ func TestHome_DefaultsToUserConfigDir(t *testing.T) {
 	}
 }
 
-func TestLoadGlobal_MissingFileIsZeroValue(t *testing.T) {
+func TestLoadGlobal_MissingFileReturnsDefaults(t *testing.T) {
 	home := t.TempDir()
 	g, unknown, err := LoadGlobal(home)
 	if err != nil {
 		t.Fatalf("LoadGlobal() error: %v", err)
 	}
-	if g == nil || !reflect.DeepEqual(*g, Global{}) {
-		t.Errorf("LoadGlobal() = %+v, want zero Global", g)
+	if g == nil || !reflect.DeepEqual(*g, DefaultGlobal()) {
+		t.Errorf("LoadGlobal() = %+v, want DefaultGlobal() %+v", g, DefaultGlobal())
 	}
 	if len(unknown) != 0 {
 		t.Errorf("unknown = %v, want empty", unknown)
+	}
+}
+
+func TestLoadGlobal_DefaultsPreservedWhenSectionAbsent(t *testing.T) {
+	home := t.TempDir()
+	// File present but with no [docker] section — Docker.Cmd should still default to "docker".
+	writeFile(t, filepath.Join(home, Filename), "[defaults]\nruntime = \"web\"\n")
+	g, _, err := LoadGlobal(home)
+	if err != nil {
+		t.Fatalf("LoadGlobal() error: %v", err)
+	}
+	if g.Docker.Cmd != "docker" {
+		t.Errorf("Docker.Cmd = %q, want \"docker\" (default)", g.Docker.Cmd)
+	}
+}
+
+func TestLoadGlobal_UserValueOverridesDefault(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, Filename), "[docker]\ncmd = \"podman\"\n")
+	g, _, err := LoadGlobal(home)
+	if err != nil {
+		t.Fatalf("LoadGlobal() error: %v", err)
+	}
+	if g.Docker.Cmd != "podman" {
+		t.Errorf("Docker.Cmd = %q, want \"podman\"", g.Docker.Cmd)
 	}
 }
 

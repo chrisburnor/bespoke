@@ -42,8 +42,9 @@ func Home() (string, error) {
 
 // Global is the schema for $BESPOKE_HOME/bespoke_config.toml.
 type Global struct {
-	Defaults   Defaults   `mapstructure:"defaults"    toml:"defaults"`
+	Defaults Defaults `mapstructure:"defaults" toml:"defaults"`
 	RateLimits RateLimits `mapstructure:"rate_limits" toml:"rate_limits"`
+	Docker Docker `mapstructure:"docker" toml:"docker"`
 }
 
 type Defaults struct {
@@ -55,6 +56,25 @@ type Defaults struct {
 type RateLimits struct {
 	PauseThreshold float64 `mapstructure:"pause_threshold" toml:"pause_threshold"`
 }
+
+type Docker struct {
+	Cmd string `mapstructure:"cmd" toml:"cmd"`
+}
+
+// DefaultGlobal returns a Global with all default values set. LoadGlobal
+// starts from this value before applying the user's TOML on top, so any
+// field the user does not set keeps the default here. Add new defaults in
+// this function rather than scattering them across conditionals.
+func DefaultGlobal() Global {
+	return Global{
+		Docker: Docker{Cmd: "docker"},
+	}
+}
+
+// ApplyDefaults satisfies the defaulter interface used by loadTOML; it
+// replaces the receiver with DefaultGlobal() so subsequent unmarshaling
+// overrides only the fields actually present in the source file.
+func (g *Global) ApplyDefaults() { *g = DefaultGlobal() }
 
 // Runtime is the schema for $BESPOKE_HOME/runtimes/<name>/runtime_config.toml.
 type Runtime struct {
@@ -102,13 +122,14 @@ type ProfileDocs struct {
 }
 
 // LoadGlobal reads $BESPOKE_HOME/bespoke_config.toml. If the file does not
-// exist, it returns a zero-valued Global with no error — callers decide whether
+// exist, it returns DefaultGlobal() with no error — callers decide whether
 // that is fatal in their context. The returned unknown-keys slice lists any
 // dotted keys in the file that the Global schema does not recognise.
 func LoadGlobal(home string) (*Global, []string, error) {
 	path := filepath.Join(home, Filename)
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		return &Global{}, nil, nil
+		g := DefaultGlobal()
+		return &g, nil, nil
 	} else if err != nil {
 		return nil, nil, err
 	}
@@ -134,6 +155,10 @@ func LoadProfileFile(path string) (*Profile, []string, error) {
 	return loadTOML[Profile](path)
 }
 
+// defaulter is implemented by config types that want their zero value
+// pre-populated with defaults before TOML is applied on top.
+type defaulter interface{ ApplyDefaults() }
+
 func loadTOML[T any](path string) (*T, []string, error) {
 	v := viper.New()
 	v.SetConfigFile(path)
@@ -142,6 +167,9 @@ func loadTOML[T any](path string) (*T, []string, error) {
 		return nil, nil, err
 	}
 	var out T
+	if d, ok := any(&out).(defaulter); ok {
+		d.ApplyDefaults()
+	}
 	if err := v.Unmarshal(&out); err != nil {
 		return nil, nil, err
 	}

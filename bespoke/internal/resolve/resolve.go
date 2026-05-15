@@ -33,10 +33,11 @@ type Resolved struct {
 	RuntimePath string
 }
 
+// TODO: Delete this
 // Error implements [error].
-func (r *Resolved) Error() string {
-	panic("unimplemented")
-}
+// func (r *Resolved) Error() string {
+// 	panic("unimplemented")
+// }
 
 // Resolve picks a profile per design.md §144 (--profile-path,
 // --profile, then [defaults].profile) and a runtime per §152 step 2
