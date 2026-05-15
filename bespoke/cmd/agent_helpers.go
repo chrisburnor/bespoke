@@ -137,6 +137,7 @@ func execComposeRun(in composeInput) error {
 		return errors.New("docker.cmd is empty (no default applied?)")
 	}
 	c := exec.Command(name, args...)
+	c.Dir = in.RuntimeDir
 	c.Env = append(os.Environ(), extraEnv...)
 	c.Stdin = os.Stdin
 	c.Stdout = os.Stdout

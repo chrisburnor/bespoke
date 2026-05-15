@@ -41,7 +41,7 @@ fi
 
 # ── Fix ownership of mutable directories ──────────────────────────────────────
 chown -R "${TARGET_UID}:${TARGET_GID}" /home/agent
-find /workspace -mindepth 1 -maxdepth 1 ! -name '.git' \
+find /workspace/src -mindepth 1 -maxdepth 1 ! -name '.git' \
     -exec chown -R "${TARGET_UID}:${TARGET_GID}" {} +
 
 # ── Optional runtime-level env setup ──────────────────────────────────────────
@@ -52,7 +52,13 @@ if [ -e /runtime/setup.sh ]; then
 fi
 
 # ── Run CMD ───────────────────────────────────────────────────────────────────
+# Env vars to forward through `su -l` into the agent shell. `su -l` resets the
+# environment by default; anything the runtime needs visible to the agent
+# (credentials, model overrides, etc.) must be listed here AND declared in
+# docker-compose.yml so it reaches the container in the first place.
+AGENT_ENV=ANTHROPIC_API_KEY,ANTHROPIC_MODEL
+
 if [ "${BESPOKE_PRIVILEGED:-0}" = "1" ]; then
     exec bash -lc "cd /workspace/src && ${CMD}"
 fi
-exec su -s /bin/bash -l agent -c "cd /workspace/src && ${CMD}"
+exec su --whitelist-environment="${AGENT_ENV}" -s /bin/bash -l agent -c "cd /workspace/src && ${CMD}"
