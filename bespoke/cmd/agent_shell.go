@@ -13,9 +13,7 @@ var agentShellCmd = &cobra.Command{
 		"using `shell_command` from the resolved profile. Runs as the `agent` user by\n" +
 		"default. --privileged opens the shell as the privileged user (useful for\n" +
 		"debugging the runtime environment).",
-	Args:          cobra.ExactArgs(1),
-	SilenceUsage:  true,
-	SilenceErrors: true,
+	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		privileged, _ := cmd.Flags().GetBool("privileged")
 		return runAgent(cmd, args,

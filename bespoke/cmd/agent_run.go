@@ -12,9 +12,7 @@ var agentRunCmd = &cobra.Command{
 	Long: "Mounts the repository at /workspace/src, starts the runtime, and launches\n" +
 		"the agent interactive session using `agent_command` from the resolved profile.\n" +
 		"Drops the user into the agent's REPL.",
-	Args:          cobra.ExactArgs(1),
-	SilenceUsage:  true,
-	SilenceErrors: true,
+	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return runAgent(cmd, args,
 			func(p *config.Profile) string { return p.Agent.AgentCommand },

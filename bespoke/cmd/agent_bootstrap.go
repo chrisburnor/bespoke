@@ -15,9 +15,7 @@ var agentBootstrapCmd = &cobra.Command{
 		"for bootstrap scripts that install OS-level packages.\n\n" +
 		"Bootstrap is not run automatically by `bespoke agent run`; it is an explicit,\n" +
 		"operator-initiated step.",
-	Args:          cobra.ExactArgs(1),
-	SilenceUsage:  true,
-	SilenceErrors: true,
+	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		privileged, _ := cmd.Flags().GetBool("privileged")
 		return runAgent(cmd, args,

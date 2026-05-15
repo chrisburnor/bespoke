@@ -13,9 +13,7 @@ var agentResolveCmd = &cobra.Command{
 		"bespoke_config.toml) and the runtime-resolution order\n" +
 		"($BESPOKE_HOME/runtimes/<name>/) and prints the source paths it picked.\n" +
 		"Useful for verifying which files a real `bespoke agent run` would load.",
-	Args:          cobra.ExactArgs(1),
-	SilenceUsage:  true,
-	SilenceErrors: true,
+	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		r, err := resolveFromCmd(cmd, args)
 		if err != nil {
