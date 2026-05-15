@@ -17,9 +17,9 @@ var agentResolveCmd = &cobra.Command{
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		r, err := resolveFromCmdFull(cmd, args);
+		r, err := resolveFromCmd(cmd, args)
 		if err != nil {
-			return err;
+			return err
 		}
 
 		fmt.Fprintf(cmd.OutOrStdout(), "profile: %s\nruntime: %s\n", r.ProfilePath, r.RuntimePath)

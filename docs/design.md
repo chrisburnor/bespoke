@@ -211,6 +211,8 @@ These are the default files:
 
 #### Dockerfile
 
+The Dockerfile does *not* copy `entrypoint.sh` or `setup.sh` into the image. Instead, Bespoke bind-mounts the runtime directory at `/runtime:ro` when invoking `docker compose run`, and `ENTRYPOINT` points at `/runtime/entrypoint.sh`. This keeps the runtime's shell layer editable on the host — fixing a bug in `entrypoint.sh` or adjusting `setup.sh` takes effect on the next invocation without rebuilding the image.
+
 ```
 FROM node:20-slim
 
@@ -223,12 +225,13 @@ RUN npm install -g @anthropic-ai/claude-code
 RUN useradd -m agent
 WORKDIR /workspace
 
-COPY entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
-ENTRYPOINT ["/entrypoint.sh"]
+# entrypoint.sh is bind-mounted at /runtime/entrypoint.sh by docker-compose.
+ENTRYPOINT ["/runtime/entrypoint.sh"]
 ```
 
 #### Docker Compose
+
+Bespoke sets `BESPOKE_RUNTIME_DIR`, `BESPOKE_REPO_PATH`, `CMD`, `BESPOKE_PRIVILEGED`, `HOST_UID`, and `HOST_GID` in the environment of the `docker compose run` subprocess; compose substitutes them into the file below.
 
 ```
 services:
@@ -247,6 +250,12 @@ services:
       # Forwarded to entrypoint for runtime uid/gid remapping.
       HOST_UID: ${HOST_UID:-1000}
       HOST_GID: ${HOST_GID:-1000}
+      # Set by Bespoke from the resolved profile's agent_command,
+      # shell_command, or bootstrap path.
+      CMD: ${CMD:?CMD must be set by Bespoke}
+      # "1" if the user passed --privileged to `agent shell` or
+      # `agent bootstrap`; "0" otherwise.
+      BESPOKE_PRIVILEGED: ${BESPOKE_PRIVILEGED:-0}
       # Claude Code / Anthropic credentials. Set in your shell or a .env file.
       # Never commit credentials to the repository.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?ANTHROPIC_API_KEY must be set}
@@ -254,35 +263,43 @@ services:
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
 
     volumes:
-      # Mount the repository into /workspace (read-write).
-      - .:/workspace
+      # Runtime dir bind-mounted read-only so edits to entrypoint.sh and
+      # setup.sh on the host take effect without rebuilding the image.
+      - ${BESPOKE_RUNTIME_DIR:?BESPOKE_RUNTIME_DIR must be set by Bespoke}:/runtime:ro
+      # The repository mounted read-write at /workspace/src.
+      - ${BESPOKE_REPO_PATH:?BESPOKE_REPO_PATH must be set by Bespoke}:/workspace/src
 
-    working_dir: /workspace
+    working_dir: /workspace/src
 
-    # Keep stdin open and allocate a pseudo-TTY so Claude Code's interactive
-    # UI renders correctly.
+    # Keep stdin open and allocate a pseudo-TTY so interactive agents and
+    # shells render correctly.
     stdin_open: true
     tty: true
 ```
 
 #### Entrypoint
 
-The runtime's `entrypoint.sh` is the fixed entry point for all agent and shell invocations. It sources `setup.sh` if present (for environment-level setup such as starting Xvfb), then runs the command passed in via the `CMD` environment variable. `CMD` is set by Bespoke from `profile.toml`'s `agent_command` or `shell_command` depending on the subcommand invoked.
+The runtime's `entrypoint.sh` is the fixed entry point for all agent, shell, and bootstrap invocations. It sources `/runtime/setup.sh` if present (for environment-level setup such as starting Xvfb), then runs `$CMD` either as the `agent` user (default) or directly as root when `BESPOKE_PRIVILEGED=1`. `CMD` is set by Bespoke from the resolved profile's `agent_command`, `shell_command`, or `bootstrap.path` and forwarded into the container via docker compose's environment substitution.
 
 ```bash
 #!/usr/bin/env bash
 # entrypoint.sh
 #
+# Bind-mounted into the container at /runtime/entrypoint.sh (read-only). The
+# Dockerfile points ENTRYPOINT here, so edits to this file on the host take
+# effect on the next `bespoke agent ...` invocation — no rebuild required.
+#
 # Remaps the in-container agent user's uid/gid to match the host user so that
-# files written into the mounted /workspace have correct ownership on the host.
-# Then drops privileges and execs the supplied command as the agent user.
+# files written into the mounted repo have correct ownership on the host, then
+# runs $CMD as either the agent user (default) or the privileged user
+# ($BESPOKE_PRIVILEGED=1) inside /workspace/src.
 #
-# Required env vars (passed by docker-compose / Taskfile):
-#   HOST_UID  — numeric uid of the host user
-#   HOST_GID  — numeric gid of the host user
-#
-# Optional env vars forwarded to Claude Code:
-#   ANTHROPIC_API_KEY
+# Env vars set by Bespoke:
+#   HOST_UID            numeric uid of the host user
+#   HOST_GID            numeric gid of the host user
+#   CMD                 shell command to exec (agent_command, shell_command, or
+#                       the bootstrap script path)
+#   BESPOKE_PRIVILEGED  "1" to skip the su and run $CMD directly as root
 
 set -euo pipefail
 
@@ -294,33 +311,38 @@ TARGET_GID=${HOST_GID:-$CURRENT_GID}
 TARGET_UID=${HOST_UID:-$CURRENT_UID}
 
 if [ "$TARGET_GID" != "$CURRENT_GID" ]; then
-    # groupmod -g "$TARGET_GID" agent
     if getent group "$TARGET_GID" > /dev/null 2>&1; then
         # Target GID already exists in the container (e.g. macOS staff = 20).
-        # Just reassign the agent user's primary group rather than renumbering.
+        # Reassign agent's primary group rather than renumbering.
         usermod -g "$TARGET_GID" agent
     else
         groupmod -g "$TARGET_GID" agent
     fi
 fi
-
 if [ "$TARGET_UID" != "$CURRENT_UID" ]; then
     usermod -u "$TARGET_UID" agent
 fi
 
 # ── Fix ownership of mutable directories ──────────────────────────────────────
-# chown -R agent:agent /home/agent /workspace
-chown -R ${TARGET_UID}:${TARGET_GID} /home/agent
-find /workspace -mindepth 1 -maxdepth 1 ! -name '.git' -exec chown -R ${TARGET_UID}:${TARGET_GID} {} +
+chown -R "${TARGET_UID}:${TARGET_GID}" /home/agent
+find /workspace -mindepth 1 -maxdepth 1 ! -name '.git' \
+    -exec chown -R "${TARGET_UID}:${TARGET_GID}" {} +
 
-# ── Drop to agent user and exec ───────────────────────────────────────────────
-exec gosu agent "[ -e setup.sh ] && source setup.sh"
+# ── Optional runtime-level env setup ──────────────────────────────────────────
+# Source in this shell (still root) so env vars propagate to $CMD.
+if [ -e /runtime/setup.sh ]; then
+    # shellcheck disable=SC1091
+    . /runtime/setup.sh
+fi
 
-# CMD is set by docker compose from the profile's agent_command or shell_command.
-exec su -s /bin/bash -l agent -c "cd /workspace/src && $CMD"
+# ── Run CMD ───────────────────────────────────────────────────────────────────
+if [ "${BESPOKE_PRIVILEGED:-0}" = "1" ]; then
+    exec bash -lc "cd /workspace/src && ${CMD}"
+fi
+exec su -s /bin/bash -l agent -c "cd /workspace/src && ${CMD}"
 ```
 
-`--privileged` invocations skip the `su` and run the command directly as the privileged user.
+`--privileged` invocations (on `agent shell` and `agent bootstrap`) set `BESPOKE_PRIVILEGED=1` so the entrypoint skips the `su` and runs `$CMD` directly as root.
 
 ---
 

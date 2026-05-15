@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
 # entrypoint.sh
 #
+# Bind-mounted into the container at /runtime/entrypoint.sh (read-only). The
+# Dockerfile points ENTRYPOINT here, so edits to this file on the host take
+# effect on the next `bespoke agent ...` invocation — no rebuild required.
+#
 # Remaps the in-container agent user's uid/gid to match the host user so that
-# files written into the mounted /workspace have correct ownership on the host.
-# Then drops privileges and execs the supplied command as the agent user.
+# files written into the mounted repo have correct ownership on the host, then
+# runs $CMD as either the agent user (default) or the privileged user
+# ($BESPOKE_PRIVILEGED=1) inside /workspace/src.
 #
-# Required env vars (passed by docker-compose / Taskfile):
-#   HOST_UID  — numeric uid of the host user
-#   HOST_GID  — numeric gid of the host user
-#
-# Optional env vars forwarded to Claude Code:
-#   ANTHROPIC_API_KEY
+# Env vars set by Bespoke:
+#   HOST_UID            numeric uid of the host user
+#   HOST_GID            numeric gid of the host user
+#   CMD                 shell command to exec (agent_command, shell_command, or
+#                       the bootstrap script path)
+#   BESPOKE_PRIVILEGED  "1" to skip the su and run $CMD directly as root
 
 set -euo pipefail
 
@@ -22,27 +27,32 @@ TARGET_GID=${HOST_GID:-$CURRENT_GID}
 TARGET_UID=${HOST_UID:-$CURRENT_UID}
 
 if [ "$TARGET_GID" != "$CURRENT_GID" ]; then
-    # groupmod -g "$TARGET_GID" agent
     if getent group "$TARGET_GID" > /dev/null 2>&1; then
         # Target GID already exists in the container (e.g. macOS staff = 20).
-        # Just reassign the agent user's primary group rather than renumbering.
+        # Reassign agent's primary group rather than renumbering.
         usermod -g "$TARGET_GID" agent
     else
         groupmod -g "$TARGET_GID" agent
     fi
 fi
-
 if [ "$TARGET_UID" != "$CURRENT_UID" ]; then
     usermod -u "$TARGET_UID" agent
 fi
 
 # ── Fix ownership of mutable directories ──────────────────────────────────────
-# chown -R agent:agent /home/agent /workspace
-chown -R ${TARGET_UID}:${TARGET_GID} /home/agent
-find /workspace -mindepth 1 -maxdepth 1 ! -name '.git' -exec chown -R ${TARGET_UID}:${TARGET_GID} {} +
+chown -R "${TARGET_UID}:${TARGET_GID}" /home/agent
+find /workspace -mindepth 1 -maxdepth 1 ! -name '.git' \
+    -exec chown -R "${TARGET_UID}:${TARGET_GID}" {} +
 
-# ── Drop to agent user and exec ───────────────────────────────────────────────
-exec gosu agent "[ -e setup.sh ] && source setup.sh"
+# ── Optional runtime-level env setup ──────────────────────────────────────────
+# Source in this shell (still root) so env vars propagate to $CMD.
+if [ -e /runtime/setup.sh ]; then
+    # shellcheck disable=SC1091
+    . /runtime/setup.sh
+fi
 
-# CMD is set by docker compose from the profile's agent_command or shell_command.
-exec su -s /bin/bash -l agent -c "cd /workspace/src && $CMD"
+# ── Run CMD ───────────────────────────────────────────────────────────────────
+if [ "${BESPOKE_PRIVILEGED:-0}" = "1" ]; then
+    exec bash -lc "cd /workspace/src && ${CMD}"
+fi
+exec su -s /bin/bash -l agent -c "cd /workspace/src && ${CMD}"

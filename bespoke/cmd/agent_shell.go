@@ -1,6 +1,10 @@
 package cmd
 
-import "github.com/spf13/cobra"
+import (
+	"github.com/spf13/cobra"
+
+	"bespoke/internal/config"
+)
 
 var agentShellCmd = &cobra.Command{
 	Use:   "shell [--profile <name> | --profile-path <path>] [--privileged] <repo-path>",
@@ -9,9 +13,14 @@ var agentShellCmd = &cobra.Command{
 		"using `shell_command` from the resolved profile. Runs as the `agent` user by\n" +
 		"default. --privileged opens the shell as the privileged user (useful for\n" +
 		"debugging the runtime environment).",
-	Args: cobra.ExactArgs(1),
-	Run: func(cmd *cobra.Command, args []string) {
-		printNotImplemented(cmd)
+	Args:          cobra.ExactArgs(1),
+	SilenceUsage:  true,
+	SilenceErrors: true,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		privileged, _ := cmd.Flags().GetBool("privileged")
+		return runAgent(cmd, args,
+			func(p *config.Profile) string { return p.Agent.ShellCommand },
+			"agent.shell_command", privileged)
 	},
 }
 
