@@ -33,6 +33,11 @@ type Resolved struct {
 	RuntimePath string
 }
 
+// Error implements [error].
+func (r *Resolved) Error() string {
+	panic("unimplemented")
+}
+
 // Resolve picks a profile per design.md §144 (--profile-path,
 // --profile, then [defaults].profile) and a runtime per §152 step 2
 // ($BESPOKE_HOME/runtimes/<name>/). It returns a clear error when a

@@ -2,11 +2,7 @@ package cmd
 
 import (
 	"fmt"
-
 	"github.com/spf13/cobra"
-
-	"bespoke/internal/config"
-	"bespoke/internal/resolve"
 )
 
 var agentResolveCmd = &cobra.Command{
@@ -21,21 +17,11 @@ var agentResolveCmd = &cobra.Command{
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		home, err := config.Home()
+		r, err := resolveFromCmdFull(cmd, args);
 		if err != nil {
-			return err
+			return err;
 		}
-		profilePath, _ := cmd.Flags().GetString("profile-path")
-		profileName, _ := cmd.Flags().GetString("profile")
-		r, err := resolve.Resolve(resolve.Input{
-			Home:        home,
-			RepoPath:    args[0],
-			ProfilePath: profilePath,
-			ProfileName: profileName,
-		})
-		if err != nil {
-			return err
-		}
+
 		fmt.Fprintf(cmd.OutOrStdout(), "profile: %s\nruntime: %s\n", r.ProfilePath, r.RuntimePath)
 		return nil
 	},
