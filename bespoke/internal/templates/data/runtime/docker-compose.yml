@@ -14,6 +14,12 @@ services:
       # Forwarded to entrypoint for runtime uid/gid remapping.
       HOST_UID: ${HOST_UID:-1000}
       HOST_GID: ${HOST_GID:-1000}
+      # Set by Bespoke from the resolved profile's agent_command,
+      # shell_command, or bootstrap path.
+      CMD: ${CMD:?CMD must be set by Bespoke}
+      # 1 if `bespoke agent shell --privileged` or
+      # `bespoke agent bootstrap --privileged`; "0" otherwise.
+      BESPOKE_PRIVILEGED: ${BESPOKE_PRIVILEGED:-0}
       # Claude Code / Anthropic credentials. Set in your shell or a .env file.
       # Never commit credentials to the repository.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?ANTHROPIC_API_KEY must be set}
@@ -21,12 +27,15 @@ services:
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
 
     volumes:
-      # Mount the repository into /workspace (read-write).
-      - .:/workspace
+      # Runtime directory bind-mounted read-only so edits to entrypoint.sh and
+      # setup.sh on the host take effect without rebuilding the image.
+      - ${BESPOKE_RUNTIME_DIR:?BESPOKE_RUNTIME_DIR must be set by Bespoke}:/runtime:ro
+      # The repository mounted read-write.
+      - ${BESPOKE_REPO_PATH:?BESPOKE_REPO_PATH must be set by Bespoke}:/workspace/src
 
-    working_dir: /workspace
+    working_dir: /workspace/src
 
-    # Keep stdin open and allocate a pseudo-TTY so Claude Code's interactive
-    # UI renders correctly.
+    # Keep stdin open and allocate a pseudo-TTY so interactive agents and
+    # shells render correctly.
     stdin_open: true
     tty: true

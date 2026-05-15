@@ -5,3 +5,6 @@ profile = "FILL_ME_IN"
 
 [rate_limits]
 pause_threshold = 0.85
+
+[docker]
+cmd = "docker"

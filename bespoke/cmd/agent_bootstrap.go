@@ -1,6 +1,10 @@
 package cmd
 
-import "github.com/spf13/cobra"
+import (
+	"github.com/spf13/cobra"
+
+	"bespoke/internal/config"
+)
 
 var agentBootstrapCmd = &cobra.Command{
 	Use:   "bootstrap [--profile <name> | --profile-path <path>] [--privileged] <repo-path>",
@@ -12,8 +16,11 @@ var agentBootstrapCmd = &cobra.Command{
 		"Bootstrap is not run automatically by `bespoke agent run`; it is an explicit,\n" +
 		"operator-initiated step.",
 	Args: cobra.ExactArgs(1),
-	Run: func(cmd *cobra.Command, args []string) {
-		printNotImplemented(cmd)
+	RunE: func(cmd *cobra.Command, args []string) error {
+		privileged, _ := cmd.Flags().GetBool("privileged")
+		return runAgent(cmd, args,
+			func(p *config.Profile) string { return p.Bootstrap.Path },
+			"bootstrap.path", privileged)
 	},
 }
 

@@ -9,6 +9,6 @@ RUN npm install -g @anthropic-ai/claude-code
 RUN useradd -m agent
 WORKDIR /workspace
 
-COPY entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
-ENTRYPOINT ["/entrypoint.sh"]
+# entrypoint.sh is bind-mounted at /runtime/entrypoint.sh by docker-compose, so
+# edits on the host take effect without rebuilding the image.
+ENTRYPOINT ["/runtime/entrypoint.sh"]

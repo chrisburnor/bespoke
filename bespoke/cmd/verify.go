@@ -17,9 +17,7 @@ var verifyCmd = &cobra.Command{
 		"Print one line per problem (parse error or unrecognised key) and exit\n" +
 		"non-zero if any are found. With --silent-success, prints nothing when\n" +
 		"all files validate cleanly.",
-	Args:          cobra.NoArgs,
-	SilenceUsage:  true,
-	SilenceErrors: true,
+	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		silent, err := cmd.Flags().GetBool("silent-success")
 		if err != nil {
