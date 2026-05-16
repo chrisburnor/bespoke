@@ -17,6 +17,13 @@ tasks:
     cmds:
       - go build -o ../target/bespoke
 
+  install:
+    desc: install locally
+    dir: bespoke
+    cmds:
+      - go install bespoke
+
+
   test:
     desc: Run the bespoke CLI unit tests.
     dir: bespoke
