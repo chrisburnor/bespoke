@@ -1,8 +1,9 @@
 # Agent Home
 
-Anything placed in this directory (`agent/home/`) is treated as the source of
-truth for the in-container `agent` user's home directory (`/home/agent/`).
-Place dotfiles or other per-user configuration here.
+This directory is bind-mounted into the container at `/home/agent/` (read-
+write), so anything placed here becomes the in-container `agent` user's home.
+State written by the agent (Claude Code onboarding, auth, shell history) also
+persists back here across runs.
 
 Typical contents:
 
@@ -11,6 +12,6 @@ Typical contents:
 - `.gitconfig` — git identity and aliases
 - `.claude/`, `.codex/` — agent-specific configuration
 
-This README is included only to demonstrate that `agent/home/` is wired
+This README is included only to demonstrate that `agent-home/` is wired
 through to the runtime correctly. You can delete it once you have real
 dotfiles to put here.

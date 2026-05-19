@@ -32,10 +32,10 @@ RUN if ! getent group ${AGENT_GID} > /dev/null 2>&1; then \
     && useradd -m -u ${AGENT_UID} -g ${AGENT_GID} -s /bin/bash agent
 
 # ── Agent home ────────────────────────────────────────────────────────────────
-# Files placed in agent/home/ in the repository (dotfiles, config, etc.) are
-# copied into the container's /home/agent. Create agent/home/.gitkeep in the
+# Files placed in agent-home/ in the repository (dotfiles, config, etc.) are
+# copied into the container's /home/agent. Create agent-home/.gitkeep in the
 # repo if this directory does not yet exist.
-COPY agent/home/ /home/agent/
+COPY agent-home/ /home/agent/
 RUN chown -R ${AGENT_UID}:${AGENT_GID} /home/agent
 # RUN chown -R agent:agent /home/agent
 

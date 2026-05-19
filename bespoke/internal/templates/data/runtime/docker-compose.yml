@@ -30,6 +30,9 @@ services:
       # Runtime directory bind-mounted read-only so edits to entrypoint.sh and
       # setup.sh on the host take effect without rebuilding the image.
       - ${BESPOKE_RUNTIME_DIR:?BESPOKE_RUNTIME_DIR must be set by Bespoke}:/runtime:ro
+      # Agent home bind-mounted read-write so dotfiles, agent state (e.g.
+      # Claude Code onboarding, auth), and shell history persist across runs.
+      - ${BESPOKE_RUNTIME_DIR:?BESPOKE_RUNTIME_DIR must be set by Bespoke}/agent-home:/home/agent
       # The repository mounted read-write.
       - ${BESPOKE_REPO_PATH:?BESPOKE_REPO_PATH must be set by Bespoke}:/workspace/src
 
