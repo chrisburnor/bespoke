@@ -12,33 +12,29 @@ env:
 tasks:
 
   build:
-    desc: Run the bespoke CLI unit tests.
-    dir: bespoke
+    desc: Build the bespoke CLI.
     cmds:
-      - go build -o ../target/bespoke
+      - go build -o target/bespoke
 
   install:
     desc: install locally
-    dir: bespoke
     cmds:
-      - go install bespoke
-
+      - go install github.com/chrisburnor/bespoke
 
   test:
     desc: Run the bespoke CLI unit tests.
-    dir: bespoke
     cmds:
       - go test ./...
 
   agent-shell:
     desc: Open an interactive bash shell inside the agent container.
     cmds:
-      - docker compose run --rm agent /bin/bash
+      - docker compose -f dev/docker-compose.yml --env-file .env run --rm agent /bin/bash
 
   agent-build:
     desc: Build the agent container image.
     cmds:
-      - docker compose build
+      - docker compose -f dev/docker-compose.yml --env-file .env build
 
   agent-run:
     desc: Run Claude Code inside the agent container (default entrypoint).
@@ -54,7 +50,7 @@ tasks:
     cmds:
       - |
         if [ -n "{{.PROMPT}}" ]; then
-          docker compose run --rm agent claude --print "{{.PROMPT}}"
+          docker compose -f dev/docker-compose.yml --env-file .env run --rm agent claude --print "{{.PROMPT}}"
         else
-          docker compose run --rm agent
+          docker compose -f dev/docker-compose.yml --env-file .env run --rm agent
         fi

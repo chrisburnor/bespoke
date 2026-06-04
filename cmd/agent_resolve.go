@@ -1,0 +1,31 @@
+package cmd
+
+import (
+	"fmt"
+	"github.com/spf13/cobra"
+)
+
+var agentResolveCmd = &cobra.Command{
+	Use:   "resolve <repo-path>",
+	Short: "Print the resolved profile and runtime paths without running anything.",
+	Long: "Debug command. Applies the profile-resolution order\n" +
+		"(--profile, then [defaults].profile in bespoke_config.toml) and the\n" +
+		"runtime-resolution order ($BESPOKE_HOME/runtimes/<name>/) and prints\n" +
+		"the source paths it picked. Useful for verifying which files a real\n" +
+		"`bespoke agent run` would load.",
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		r, err := resolveFromCmd(cmd, args)
+		if err != nil {
+			return err
+		}
+
+		fmt.Fprintf(cmd.OutOrStdout(), "profile: %s\nruntime: %s\n", r.ProfilePath, r.RuntimePath)
+		return nil
+	},
+}
+
+func init() {
+	addAgentProfileFlags(agentResolveCmd)
+	agentCmd.AddCommand(agentResolveCmd)
+}

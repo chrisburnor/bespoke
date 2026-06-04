@@ -63,7 +63,40 @@ bespoke run [--profile <name>] <repo-path>
 
 ## Installation
 
-> Installation instructions TBD.
+⚠️⚠️⚠️Bespoke is in **pre-alpha**. ⚠️⚠️⚠️
+
+The only supported install path is `go install`,
+which means you'll need Go 1.23+ on your machine:
+
+```sh
+go install github.com/chrisburnor/bespoke@latest
+```
+
+This drops a `bespoke` binary in `$(go env GOBIN)` (or `$(go env GOPATH)/bin`
+if `GOBIN` is unset). Make sure that directory is on your `PATH`.
+
+To confirm the install and capture build info for bug reports:
+
+```sh
+bespoke version
+```
+
+### ⚠️⚠️⚠️ Pre-alpha caveats ⚠️⚠️⚠️
+Bespoke is currently open for use by brave go developers who would like to try it out while its in development.
+
+- **No versioning.** There are no release tags. `go install …@latest` resolves
+  to the tip of `main` (as a pseudo-version), and what you get today may
+  behave differently from what you got yesterday.
+- **No backwards-compatibility guarantee.** Between any two installs, command
+  names, flags, config schema, and on-disk layout under `$BESPOKE_HOME` may
+  all change without warning. Expect to re-scaffold profiles and runtimes
+  after upgrading.
+- **No prebuilt binaries, no homebrew, no curl-pipe-sh installer.** These
+  will come later. For now the audience is potential contributors (i.e. Go developers who can build from
+  source.)
+
+When filing a bug, include the output of `bespoke version` so the commit SHA
+identifies which build you were running.
 
 ---
 
@@ -236,4 +269,4 @@ consumed, stored per-session and associated with the profile and repository.
 
 ## License
 
-> License TBD.
+[MIT](./LICENSE) © 2026 Chris Burnor
