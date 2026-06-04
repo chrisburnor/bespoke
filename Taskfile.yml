@@ -1,14 +1,5 @@
 version: '3'
 
-# HOST_UID and HOST_GID are resolved once at parse time and forwarded to every
-# task that talks to Docker, so the container agent user always matches the
-# host user running the task.
-env:
-  HOST_UID:
-    sh: id -u
-  HOST_GID:
-    sh: id -g
-
 tasks:
 
   build:
@@ -25,32 +16,3 @@ tasks:
     desc: Run the bespoke CLI unit tests.
     cmds:
       - go test ./...
-
-  agent-shell:
-    desc: Open an interactive bash shell inside the agent container.
-    cmds:
-      - docker compose -f dev/docker-compose.yml --env-file .env run --rm agent /bin/bash
-
-  agent-build:
-    desc: Build the agent container image.
-    cmds:
-      - docker compose -f dev/docker-compose.yml --env-file .env build
-
-  agent-run:
-    desc: Run Claude Code inside the agent container (default entrypoint).
-    summary: |
-      Starts the agent container and launches Claude Code. Pass a prompt
-      directly with the PROMPT variable:
-
-        task agent PROMPT="refactor the config package"
-
-      If PROMPT is omitted, Claude Code opens in interactive mode.
-    vars:
-      PROMPT: '{{.PROMPT | default ""}}'
-    cmds:
-      - |
-        if [ -n "{{.PROMPT}}" ]; then
-          docker compose -f dev/docker-compose.yml --env-file .env run --rm agent claude --print "{{.PROMPT}}"
-        else
-          docker compose -f dev/docker-compose.yml --env-file .env run --rm agent
-        fi
