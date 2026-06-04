@@ -402,7 +402,7 @@ Bootstrap is not run automatically by `bespoke agent run`. It is an explicit, op
   src/      # repo mounted here (read-write)
   work/     # agent working directory
 /home/agent/
-  # dotfiles loaded from the runtime definition (agent/home/)
+  # dotfiles loaded from the runtime definition (agent-home/)
 ```
 
 ### Supported Agents

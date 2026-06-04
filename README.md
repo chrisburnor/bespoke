@@ -1,5 +1,8 @@
 # Bespoke
 
+> [!WARNING]
+> **Pre-alpha.** Commands, flags, config schema, and on-disk layout may change between any two installs without warning. See [Installation](#installation) before using.
+
 A command-line tool for managing agentic coding workflows. Bespoke provides a professional,
 reproducible, and secure execution environment for AI coding agents working on software projects.
 
@@ -63,7 +66,40 @@ bespoke run [--profile <name>] <repo-path>
 
 ## Installation
 
-> Installation instructions TBD.
+⚠️⚠️⚠️Bespoke is in **pre-alpha**. ⚠️⚠️⚠️
+
+The only supported install path is `go install`,
+which means you'll need Go 1.23+ on your machine:
+
+```sh
+go install github.com/chrisburnor/bespoke@latest
+```
+
+This drops a `bespoke` binary in `$(go env GOBIN)` (or `$(go env GOPATH)/bin`
+if `GOBIN` is unset). Make sure that directory is on your `PATH`.
+
+To confirm the install and capture build info for bug reports:
+
+```sh
+bespoke version
+```
+
+### ⚠️⚠️⚠️ Pre-alpha caveats ⚠️⚠️⚠️
+Bespoke is currently open for use by brave go developers who would like to try it out while its in development.
+
+- **No versioning.** There are no release tags. `go install …@latest` resolves
+  to the tip of `main` (as a pseudo-version), and what you get today may
+  behave differently from what you got yesterday.
+- **No backwards-compatibility guarantee.** Between any two installs, command
+  names, flags, config schema, and on-disk layout under `$BESPOKE_HOME` may
+  all change without warning. Expect to re-scaffold profiles and runtimes
+  after upgrading.
+- **No prebuilt binaries, no homebrew, no curl-pipe-sh installer.** These
+  will come later. For now the audience is potential contributors (i.e. Go developers who can build from
+  source.)
+
+When filing a bug, include the output of `bespoke version` so the commit SHA
+identifies which build you were running.
 
 ---
 
@@ -77,10 +113,10 @@ bespoke runtime new my-runtime
 bespoke profile new my-profile
 
 # Run an agent against a repository
-bespoke run --profile my-profile ~/projects/my-repo
+bespoke agent run --profile my-profile ~/projects/my-repo
 
 # Open an interactive shell in the runtime
-bespoke shell --profile my-profile ~/projects/my-repo
+bespoke agent shell --profile my-profile ~/projects/my-repo
 ```
 
 ---
@@ -133,30 +169,19 @@ When `bespoke run` is invoked, the active profile is resolved as follows:
 [defaults]
 agent = "claude-code"
 runtime = "base"
-allowed_sources = ["docs.rs", "readthedocs.org"]
-
-[rate_limits]
-pause_threshold = 0.85       # pause at 85% of rate limit
-
-[cost]
-session_token_budget = 100000
 ```
 
 ```toml
 # .bespoke/profile.toml — project-managed profile
 runtime = "rust-base"
 agent = "claude-code"
-model = "anthropic/claude-sonnet-4-5"  # OpenRouter format, or direct API
+model = "claude-sonnet-4-5"
 
 [bootstrap]
 path = "./bootstrap.sh"
 
 [docs]
 path = "./docs"
-allowed_sources = ["docs.rs"]
-
-[cost]
-session_token_budget = 50000
 ```
 
 ---
@@ -173,43 +198,38 @@ human developers too.
 
 ---
 
-## Key Features
+## Features
+
+### Today
 
 **Security and isolation** — Agents run in containers with minimum required privileges. The host
 filesystem is only accessible through explicitly defined mounts. Secrets are injected via
 environment variables, never baked into images or config files.
 
-**Agent and model agnosticism** — The repository never knows which agent or model is being used.
-OpenRouter is the default integration for multi-model support; direct API access to Anthropic,
-OpenAI, and others is also supported for compliance requirements (non-cloud, on-premises, etc.).
+**Agent-agnostic architecture** — The repository never knows which agent is being used. The
+integrated agent today is Claude Code; additional agents are designed for but not yet wired up
+(see below). Models are configured per profile.
 
-**Parallelization** — Multiple agents can work on the same repository simultaneously, each on its
-own branch, submitting work for human review before merging.
+### Planned
 
-**Structured escalation** — Agents have configurable retry counts and token budgets per task. When
-a task exceeds its budget, the agent escalates with a structured report rather than looping
-indefinitely.
+The following are described in the design but not yet implemented. They are listed here so the
+intended shape of the project is visible — not as claims about current behavior.
 
-**Cost controls** — Per-session and per-task token budgets are configurable. Hitting a budget
-triggers escalation, not silent failure.
-
-**Rate limiting** — The agent pauses when approaching configured rate limit thresholds and informs
-the user. The agent never fails a task due to an unhandled rate limit error.
-
-**Information source control** — Agents consult a configured list of authoritative documentation
-sources by default, avoiding confusion from blog posts or outdated guides. An architect mode
-allows broader access for planning tasks.
-
-**Audit trail** — Each session produces a structured log of actions, decisions, and tokens
-consumed, stored per-session and associated with the profile and repository.
+- **Parallelization** — multiple agents working on the same repository simultaneously, each on its own branch, submitting work for human review before merging.
+- **Structured escalation** — configurable retry counts and token budgets per task; agent escalates with a structured report when budgets are exceeded rather than looping indefinitely.
+- **Cost controls** — per-session and per-task token budgets enforced at runtime.
+- **Rate limiting** — agent pauses when approaching configured rate-limit thresholds and informs the user.
+- **Information source control** — configured allowlist of authoritative documentation sources the agent may consult, with a broader-access "architect mode" for planning tasks.
+- **Audit trail** — structured per-session log of actions, decisions, and tokens consumed.
+- **Additional agent integrations** — Codex CLI, Hermes, and other agents beyond Claude Code.
 
 ---
 
 ## Supported Agents
 
-- Claude Code *(default)*
-- Codex CLI
-- Hermes
+- **Claude Code** *(default — the only agent with concrete integration today)*
+
+Other agents (Codex CLI, Hermes) are part of the design but are not yet integrated.
 
 ---
 
@@ -236,4 +256,4 @@ consumed, stored per-session and associated with the profile and repository.
 
 ## License
 
-> License TBD.
+[MIT](./LICENSE) © 2026 Chris Burnor
