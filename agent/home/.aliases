@@ -1,2 +1,0 @@
-alias code-agent="claude"
-alias ask-agent="claude --no-tools"

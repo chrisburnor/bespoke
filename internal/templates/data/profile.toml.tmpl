@@ -1,0 +1,20 @@
+runtime = "{{.Runtime}}"
+
+[agent]
+agent_command = "claude --dangerously-skip-permissions"
+shell_command = "bash"
+
+# agent_config_dir is the absolute host path Bespoke bind-mounts at /agent
+# inside the container. agent_config_env names the environment variable the
+# agent reads to find that directory: CLAUDE_CONFIG_DIR for Claude Code,
+# CODEX_HOME for Codex, HERMES_HOME for Hermes. When both are set, Bespoke
+# mounts the directory and exports the variable inside the container.
+agent_config_dir = "{{.AgentConfigDir}}"
+agent_config_env = "CLAUDE_CONFIG_DIR"
+
+[bootstrap]
+path = "./bootstrap.sh"
+
+[docs]
+path = "./docs"
+allowed_sources = ["docs.rs"]

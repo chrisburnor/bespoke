@@ -1,12 +1,2 @@
 .env
-agent/claude-config
-agent/home/.claude
-agent/home/.npm
-agent/home/.bash_history
-agent/home/.cache
-agent/home/.claude.json
-.claude/
-.DS_Store
-.bespoke/
-bespoke/bespoke
 target/
