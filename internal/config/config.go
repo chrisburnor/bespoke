@@ -79,12 +79,17 @@ func (g *Global) ApplyDefaults() { *g = DefaultGlobal() }
 // Runtime is the schema for $BESPOKE_HOME/runtimes/<name>/runtime_config.toml.
 type Runtime struct {
 	Container RuntimeContainer `mapstructure:"container" toml:"container"`
+	Compose   RuntimeCompose   `mapstructure:"compose"   toml:"compose"`
 	Users     RuntimeUsers     `mapstructure:"users"     toml:"users"`
 	Host      RuntimeHost      `mapstructure:"host"      toml:"host"`
 }
 
 type RuntimeContainer struct {
 	Base string `mapstructure:"base" toml:"base"`
+}
+
+type RuntimeCompose struct {
+	File string `mapstructure:"file" toml:"file"`
 }
 
 type RuntimeUsers struct {
@@ -96,6 +101,18 @@ type RuntimeHost struct {
 	UID string `mapstructure:"uid" toml:"uid"`
 	GID string `mapstructure:"gid" toml:"gid"`
 }
+
+// DefaultRuntime returns a Runtime with default values applied. LoadRuntime
+// uses ApplyDefaults to start from this value before the user's TOML is
+// applied on top, so runtimes scaffolded before a field existed keep working.
+func DefaultRuntime() Runtime {
+	return Runtime{
+		Compose: RuntimeCompose{File: "docker-compose.yml"},
+	}
+}
+
+// ApplyDefaults satisfies the defaulter interface used by loadTOML.
+func (r *Runtime) ApplyDefaults() { *r = DefaultRuntime() }
 
 // Profile is the schema for a host-managed profile
 // ($BESPOKE_HOME/profiles/<name>.toml) or a project-managed one

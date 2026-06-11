@@ -12,20 +12,26 @@ import (
 
 func TestBuildComposeRun_ArgsAndEnv(t *testing.T) {
 	in := composeInput{
-		DockerCmd:  "docker",
-		RuntimeDir: "/home/me/.config/bespoke/runtimes/web",
-		RepoPath:   "/home/me/code/myrepo",
-		HostUID:    "1000",
-		HostGID:    "1000",
-		CMD:        "claude --dangerously-skip-permissions",
-		Privileged: false,
+		DockerCmd:   "docker",
+		RuntimeDir:  "/home/me/.config/bespoke/runtimes/web",
+		ComposeFile: "/home/me/.config/bespoke/runtimes/web/docker-compose.yml",
+		RepoPath:    "/home/me/code/myrepo",
+		HostUID:     "1000",
+		HostGID:     "1000",
+		CMD:         "claude --dangerously-skip-permissions",
+		Privileged:  false,
 	}
 	name, args, env := buildComposeRun(in)
 
 	if name != "docker" {
 		t.Errorf("name = %q, want \"docker\"", name)
 	}
-	wantArgs := []string{"compose", "run", "--rm", "agent"}
+	wantArgs := []string{
+		"compose",
+		"--project-directory", "/home/me/.config/bespoke/runtimes/web",
+		"-f", "/home/me/.config/bespoke/runtimes/web/docker-compose.yml",
+		"run", "--rm", "agent",
+	}
 	if !reflect.DeepEqual(args, wantArgs) {
 		t.Errorf("args = %v, want %v", args, wantArgs)
 	}
@@ -47,6 +53,7 @@ func TestBuildComposeRun_AgentConfigInjectsVolumeAndEnv(t *testing.T) {
 	in := composeInput{
 		DockerCmd:      "docker",
 		RuntimeDir:     "/rt",
+		ComposeFile:    "/rt/docker-compose.yml",
 		RepoPath:       "/repo",
 		HostUID:        "1",
 		HostGID:        "1",
@@ -56,7 +63,10 @@ func TestBuildComposeRun_AgentConfigInjectsVolumeAndEnv(t *testing.T) {
 	}
 	_, args, env := buildComposeRun(in)
 	wantArgs := []string{
-		"compose", "run", "--rm",
+		"compose",
+		"--project-directory", "/rt",
+		"-f", "/rt/docker-compose.yml",
+		"run", "--rm",
 		"--volume", "/home/me/.config/bespoke/profiles/claude-agent-config:/agent",
 		"agent",
 	}
@@ -90,7 +100,10 @@ func TestComposeInputFor_UsesRuntimeHostUIDGID(t *testing.T) {
 	r := &resolve.Resolved{
 		Profile:     &config.Profile{},
 		ProfilePath: "/tmp/profile.toml",
-		Runtime:     &config.Runtime{Host: config.RuntimeHost{UID: "5000", GID: "5001"}},
+		Runtime: &config.Runtime{
+			Compose: config.RuntimeCompose{File: "docker-compose.yml"},
+			Host:    config.RuntimeHost{UID: "5000", GID: "5001"},
+		},
 		RuntimePath: "/tmp/runtime",
 	}
 	in, err := composeInputFor(g, r, "/tmp/repo", "claude", false)
@@ -113,7 +126,10 @@ func TestComposeInputFor_FallsBackToCurrentUserWhenBlank(t *testing.T) {
 	r := &resolve.Resolved{
 		Profile:     &config.Profile{},
 		ProfilePath: "/tmp/profile.toml",
-		Runtime:     &config.Runtime{Host: config.RuntimeHost{UID: "", GID: ""}},
+		Runtime: &config.Runtime{
+			Compose: config.RuntimeCompose{File: "docker-compose.yml"},
+			Host:    config.RuntimeHost{UID: "", GID: ""},
+		},
 		RuntimePath: "/tmp/runtime",
 	}
 	in, err := composeInputFor(g, r, "/tmp/repo", "bash", true)
@@ -140,7 +156,10 @@ func TestComposeInputFor_PassesAgentConfigFieldsThrough(t *testing.T) {
 			AgentConfigEnv: "CLAUDE_CONFIG_DIR",
 		}},
 		ProfilePath: "/tmp/profile.toml",
-		Runtime:     &config.Runtime{Host: config.RuntimeHost{UID: "1", GID: "1"}},
+		Runtime: &config.Runtime{
+			Compose: config.RuntimeCompose{File: "docker-compose.yml"},
+			Host:    config.RuntimeHost{UID: "1", GID: "1"},
+		},
 		RuntimePath: "/tmp/runtime",
 	}
 	in, err := composeInputFor(g, r, "/abs/repo", "claude", false)
@@ -160,7 +179,10 @@ func TestComposeInputFor_ResolvesAbsolutePaths(t *testing.T) {
 	r := &resolve.Resolved{
 		Profile:     &config.Profile{},
 		ProfilePath: "/tmp/profile.toml",
-		Runtime:     &config.Runtime{Host: config.RuntimeHost{UID: "1", GID: "1"}},
+		Runtime: &config.Runtime{
+			Compose: config.RuntimeCompose{File: "compose.yaml"},
+			Host:    config.RuntimeHost{UID: "1", GID: "1"},
+		},
 		RuntimePath: "/abs/runtime",
 	}
 	in, err := composeInputFor(g, r, "/abs/repo", "x", false)
@@ -172,5 +194,8 @@ func TestComposeInputFor_ResolvesAbsolutePaths(t *testing.T) {
 	}
 	if in.RepoPath != "/abs/repo" {
 		t.Errorf("RepoPath = %q, want /abs/repo", in.RepoPath)
+	}
+	if in.ComposeFile != "/abs/runtime/compose.yaml" {
+		t.Errorf("ComposeFile = %q, want /abs/runtime/compose.yaml", in.ComposeFile)
 	}
 }

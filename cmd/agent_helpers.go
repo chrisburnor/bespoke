@@ -35,6 +35,7 @@ func resolveFromCmd(cmd *cobra.Command, args []string) (*resolve.Resolved, error
 type composeInput struct {
 	DockerCmd      string
 	RuntimeDir     string
+	ComposeFile    string
 	RepoPath       string
 	HostUID        string
 	HostGID        string
@@ -46,13 +47,22 @@ type composeInput struct {
 
 // buildComposeRun returns the executable name, argv, and additional env
 // vars needed to invoke `docker compose run --rm agent` against the
-// resolved runtime. When AgentConfigDir is set, a `--volume` flag is
+// resolved runtime. The runtime dir is targeted via --project-directory
+// and -f so the docker child does not need its cwd changed — leaving the
+// child's cwd alone keeps tools like kitty (which inherit new-panel cwd
+// from the foreground process's /proc/<pid>/cwd) anchored to the user's
+// invocation directory. When AgentConfigDir is set, a `--volume` flag is
 // injected to bind-mount it at /agent inside the container, and
 // BESPOKE_AGENT_CONFIG_ENV is forwarded so the entrypoint can export the
 // agent-specific env var. Pure function — no filesystem or env access.
 func buildComposeRun(in composeInput) (name string, args []string, env []string) {
 	name = in.DockerCmd
-	args = []string{"compose", "run", "--rm"}
+	args = []string{
+		"compose",
+		"--project-directory", in.RuntimeDir,
+		"-f", in.ComposeFile,
+		"run", "--rm",
+	}
 	if in.AgentConfigDir != "" {
 		args = append(args, "--volume", in.AgentConfigDir+":/agent")
 	}
@@ -101,6 +111,7 @@ func composeInputFor(g *config.Global, r *resolve.Resolved, repoPath, cmd string
 	return composeInput{
 		DockerCmd:      g.Docker.Cmd,
 		RuntimeDir:     runtimeAbs,
+		ComposeFile:    filepath.Join(runtimeAbs, r.Runtime.Compose.File),
 		RepoPath:       repoAbs,
 		HostUID:        uid,
 		HostGID:        gid,
@@ -147,7 +158,6 @@ func execComposeRun(in composeInput) error {
 		return errors.New("docker.cmd is empty (no default applied?)")
 	}
 	c := exec.Command(name, args...)
-	c.Dir = in.RuntimeDir
 	c.Env = append(os.Environ(), extraEnv...)
 	c.Stdin = os.Stdin
 	c.Stdout = os.Stdout

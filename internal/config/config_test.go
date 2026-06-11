@@ -133,8 +133,30 @@ note = "ignored"
 	if rt.Host.UID != "1000" {
 		t.Errorf("host.uid = %q, want 1000", rt.Host.UID)
 	}
+	if rt.Compose.File != "docker-compose.yml" {
+		t.Errorf("compose.file = %q, want \"docker-compose.yml\" (default)", rt.Compose.File)
+	}
 	if !slices.Contains(unknown, "extra.note") {
 		t.Errorf("unknown = %v, want to contain extra.note", unknown)
+	}
+}
+
+func TestLoadRuntime_ComposeFileOverride(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, "runtimes", "web")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, RuntimeConfigFilename), `
+[compose]
+file = "compose.yaml"
+`)
+	rt, _, err := LoadRuntime(home, "web")
+	if err != nil {
+		t.Fatalf("LoadRuntime() error: %v", err)
+	}
+	if rt.Compose.File != "compose.yaml" {
+		t.Errorf("compose.file = %q, want \"compose.yaml\"", rt.Compose.File)
 	}
 }
 

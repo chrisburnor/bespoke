@@ -5,6 +5,11 @@ base = "node:20-slim"
 #     "vim",
 # ]
 
+[compose]
+# Compose file inside this runtime directory. Defaults to "docker-compose.yml"
+# if omitted. Change if you rename the file or want compose.yaml.
+file = "docker-compose.yml"
+
 [users]
 privileged_user = "root"
 agent_user = "agent"
