@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"fmt"
 	"path/filepath"
 
 	"github.com/spf13/cobra"
@@ -22,11 +23,14 @@ var runtimeInfoCmd = &cobra.Command{
 			return err
 		}
 		name := args[0]
-		rt, unknown, err := config.LoadRuntime(home, name)
+		rt, unknown, warnings, err := config.LoadRuntime(home, name)
 		if err != nil {
 			return err
 		}
 		source := filepath.Join(home, "runtimes", name, config.RuntimeConfigFilename)
+		for _, w := range warnings {
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %s\n", source, w)
+		}
 		return printConfig(cmd, source, rt, unknown)
 	},
 }

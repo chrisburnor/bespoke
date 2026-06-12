@@ -1,0 +1,20 @@
+# Optional overlay that wires the agent container to an ollama daemon
+# running on the host as a unix socket. Profiles opt in by listing
+# "ollama" under [overlays].required.
+#
+# Prerequisites on the host:
+#   1. Ollama is running and configured to listen on a unix socket, e.g.
+#        OLLAMA_HOST=unix:///var/run/ollama.sock ollama serve
+#      (Override the path by setting BESPOKE_OLLAMA_SOCKET in your shell.)
+#   2. The socket file is readable by the user running `bespoke agent run`.
+#
+# Inside the container the socket is always mounted at
+# /var/run/ollama.sock, and OLLAMA_HOST points at it — agents can rely on
+# this path regardless of where the host socket lives.
+
+services:
+  agent:
+    environment:
+      OLLAMA_HOST: unix:///var/run/ollama.sock
+    volumes:
+      - ${BESPOKE_OLLAMA_SOCKET:-/var/run/ollama.sock}:/var/run/ollama.sock

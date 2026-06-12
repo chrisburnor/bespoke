@@ -36,6 +36,7 @@ type composeInput struct {
 	DockerCmd      string
 	RuntimeDir     string
 	ComposeFile    string
+	OverlayFiles   []string
 	RepoPath       string
 	HostUID        string
 	HostGID        string
@@ -61,8 +62,14 @@ func buildComposeRun(in composeInput) (name string, args []string, env []string)
 		"compose",
 		"--project-directory", in.RuntimeDir,
 		"-f", in.ComposeFile,
-		"run", "--rm",
 	}
+	// Overlays appear after the base compose file. Compose treats later -f
+	// files as overrides of earlier ones, so the harness's declaration order
+	// becomes the precedence order.
+	for _, overlay := range in.OverlayFiles {
+		args = append(args, "-f", overlay)
+	}
+	args = append(args, "run", "--rm")
 	if in.AgentConfigDir != "" {
 		args = append(args, "--volume", in.AgentConfigDir+":/agent")
 	}
@@ -108,10 +115,15 @@ func composeInputFor(g *config.Global, r *resolve.Resolved, repoPath, cmd string
 			gid = u.Gid
 		}
 	}
+	overlayFiles, err := resolveOverlayFiles(r, runtimeAbs)
+	if err != nil {
+		return composeInput{}, err
+	}
 	return composeInput{
 		DockerCmd:      g.Docker.Cmd,
 		RuntimeDir:     runtimeAbs,
 		ComposeFile:    filepath.Join(runtimeAbs, r.Runtime.Compose.File),
+		OverlayFiles:   overlayFiles,
 		RepoPath:       repoAbs,
 		HostUID:        uid,
 		HostGID:        gid,
@@ -120,6 +132,30 @@ func composeInputFor(g *config.Global, r *resolve.Resolved, repoPath, cmd string
 		AgentConfigDir: r.Profile.Agent.AgentConfigDir,
 		AgentConfigEnv: r.Profile.Agent.AgentConfigEnv,
 	}, nil
+}
+
+// resolveOverlayFiles walks the profile's required overlay names, looks up
+// each in the runtime's overlay map (resolve.Resolve has already verified
+// every name is present), joins with runtimeAbs, and stats the result.
+// Returns a hard error if any required overlay file is missing — at this
+// point the harness has explicitly asked for it, so the load-time warning
+// is no longer informational. Order matches the profile's declaration so
+// compose precedence is predictable.
+func resolveOverlayFiles(r *resolve.Resolved, runtimeAbs string) ([]string, error) {
+	required := r.Profile.Overlays.Required
+	if len(required) == 0 {
+		return nil, nil
+	}
+	out := make([]string, 0, len(required))
+	for _, name := range required {
+		rel := r.Runtime.Compose.Overlays[name]
+		full := filepath.Join(runtimeAbs, rel)
+		if _, err := os.Stat(full); err != nil {
+			return nil, fmt.Errorf("overlay %q (declared by runtime as %q) for profile %s: %w", name, rel, r.ProfilePath, err)
+		}
+		out = append(out, full)
+	}
+	return out, nil
 }
 
 // runAgent is the shared entry point for `agent run`, `agent shell`, and
@@ -138,6 +174,9 @@ func runAgent(cmd *cobra.Command, args []string, extractCMD func(*config.Profile
 	r, err := resolveFromCmd(cmd, args)
 	if err != nil {
 		return err
+	}
+	for _, w := range r.RuntimeWarnings {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: runtime %s: %s\n", r.RuntimePath, w)
 	}
 	cmdStr := extractCMD(r.Profile)
 	if cmdStr == "" {

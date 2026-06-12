@@ -1,9 +1,12 @@
 package cmd
 
 import (
+	"os"
 	"os/user"
+	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/chrisburnor/bespoke/internal/config"
@@ -92,6 +95,27 @@ func TestBuildComposeRun_PrivilegedFlagsEnv(t *testing.T) {
 	_, _, env := buildComposeRun(composeInput{DockerCmd: "docker", Privileged: true})
 	if !slices.Contains(env, "BESPOKE_PRIVILEGED=1") {
 		t.Errorf("env = %v, want BESPOKE_PRIVILEGED=1", env)
+	}
+}
+
+func TestBuildComposeRun_OverlaysAppearAfterBaseInDeclaredOrder(t *testing.T) {
+	in := composeInput{
+		DockerCmd:    "docker",
+		RuntimeDir:   "/rt",
+		ComposeFile:  "/rt/docker-compose.yml",
+		OverlayFiles: []string{"/rt/compose.ollama.yml", "/rt/compose.gpu.yml"},
+	}
+	_, args, _ := buildComposeRun(in)
+	wantArgs := []string{
+		"compose",
+		"--project-directory", "/rt",
+		"-f", "/rt/docker-compose.yml",
+		"-f", "/rt/compose.ollama.yml",
+		"-f", "/rt/compose.gpu.yml",
+		"run", "--rm", "agent",
+	}
+	if !reflect.DeepEqual(args, wantArgs) {
+		t.Errorf("args mismatch:\ngot:  %v\nwant: %v", args, wantArgs)
 	}
 }
 
@@ -197,5 +221,71 @@ func TestComposeInputFor_ResolvesAbsolutePaths(t *testing.T) {
 	}
 	if in.ComposeFile != "/abs/runtime/compose.yaml" {
 		t.Errorf("ComposeFile = %q, want /abs/runtime/compose.yaml", in.ComposeFile)
+	}
+}
+
+func TestComposeInputFor_ResolvesRequiredOverlays(t *testing.T) {
+	rt := t.TempDir()
+	for _, name := range []string{"compose.ollama.yml", "compose.gpu.yml"} {
+		if err := os.WriteFile(filepath.Join(rt, name), []byte(""), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g := &config.Global{Docker: config.Docker{Cmd: "docker"}}
+	r := &resolve.Resolved{
+		Profile: &config.Profile{Overlays: config.ProfileOverlays{
+			Required: []string{"ollama", "gpu"},
+		}},
+		ProfilePath: "/tmp/profile.toml",
+		Runtime: &config.Runtime{
+			Compose: config.RuntimeCompose{
+				File: "docker-compose.yml",
+				Overlays: map[string]string{
+					"ollama": "compose.ollama.yml",
+					"gpu":    "compose.gpu.yml",
+				},
+			},
+			Host: config.RuntimeHost{UID: "1", GID: "1"},
+		},
+		RuntimePath: rt,
+	}
+	in, err := composeInputFor(g, r, "/abs/repo", "x", false)
+	if err != nil {
+		t.Fatalf("composeInputFor: %v", err)
+	}
+	want := []string{
+		filepath.Join(rt, "compose.ollama.yml"),
+		filepath.Join(rt, "compose.gpu.yml"),
+	}
+	if !reflect.DeepEqual(in.OverlayFiles, want) {
+		t.Errorf("OverlayFiles = %v, want %v", in.OverlayFiles, want)
+	}
+}
+
+func TestComposeInputFor_MissingOverlayFileIsHardError(t *testing.T) {
+	rt := t.TempDir()
+	// Note: compose.ollama.yml is NOT written — runtime declares it, profile
+	// requires it, but it's missing on disk.
+	g := &config.Global{Docker: config.Docker{Cmd: "docker"}}
+	r := &resolve.Resolved{
+		Profile: &config.Profile{Overlays: config.ProfileOverlays{
+			Required: []string{"ollama"},
+		}},
+		ProfilePath: "/tmp/profile.toml",
+		Runtime: &config.Runtime{
+			Compose: config.RuntimeCompose{
+				File:     "docker-compose.yml",
+				Overlays: map[string]string{"ollama": "compose.ollama.yml"},
+			},
+			Host: config.RuntimeHost{UID: "1", GID: "1"},
+		},
+		RuntimePath: rt,
+	}
+	_, err := composeInputFor(g, r, "/abs/repo", "x", false)
+	if err == nil {
+		t.Fatal("composeInputFor: want error for missing required overlay file, got nil")
+	}
+	if !strings.Contains(err.Error(), "ollama") {
+		t.Errorf("error = %v, want it to mention the overlay name", err)
 	}
 }

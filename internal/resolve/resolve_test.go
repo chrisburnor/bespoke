@@ -173,3 +173,58 @@ func TestResolve_ErrorRuntimeMissing(t *testing.T) {
 		t.Errorf("error = %q, want it to quote the runtime name", err)
 	}
 }
+
+// Profile requires an overlay that the runtime declares — resolves cleanly.
+func TestResolve_OverlayDeclaredAndRequired(t *testing.T) {
+	runtimeWithOverlay := minimalRuntime + "\n[compose.overlays]\nollama = \"compose.ollama.yml\"\n"
+	profileRequiringOverlay := profileWithRuntime("web") + "\n[overlays]\nrequired = [\"ollama\"]\n"
+	home := setupHome(t, map[string]string{
+		"profiles/claude.toml":                         profileRequiringOverlay,
+		"runtimes/web/" + config.RuntimeConfigFilename: runtimeWithOverlay,
+	})
+	r, err := resolve.Resolve(resolve.Input{Home: home, Profile: "claude"})
+	if err != nil {
+		t.Fatalf("Resolve() error: %v", err)
+	}
+	if r.Runtime.Compose.Overlays["ollama"] != "compose.ollama.yml" {
+		t.Errorf("ollama overlay = %q, want compose.ollama.yml", r.Runtime.Compose.Overlays["ollama"])
+	}
+}
+
+// Profile requires an overlay the runtime does not list — resolve must
+// error with both the overlay name and the runtime's path.
+func TestResolve_ErrorOverlayUnknownToRuntime(t *testing.T) {
+	profileRequiringGhost := profileWithRuntime("web") + "\n[overlays]\nrequired = [\"ghost\"]\n"
+	home := setupHome(t, map[string]string{
+		"profiles/claude.toml":                         profileRequiringGhost,
+		"runtimes/web/" + config.RuntimeConfigFilename: minimalRuntime,
+	})
+	_, err := resolve.Resolve(resolve.Input{Home: home, Profile: "claude"})
+	if err == nil {
+		t.Fatal("Resolve() want error for unknown overlay, got nil")
+	}
+	if !strings.Contains(err.Error(), "\"ghost\"") {
+		t.Errorf("error = %q, want it to quote the overlay name", err)
+	}
+	if !strings.Contains(err.Error(), "compose.overlays") {
+		t.Errorf("error = %q, want it to mention compose.overlays", err)
+	}
+}
+
+// LoadRuntime emits warnings for declared-but-missing overlay files;
+// Resolve passes those warnings through on RuntimeWarnings.
+func TestResolve_PassesRuntimeWarningsThrough(t *testing.T) {
+	// gpu overlay declared but file not written.
+	runtimeWithMissing := minimalRuntime + "\n[compose.overlays]\ngpu = \"compose.gpu.yml\"\n"
+	home := setupHome(t, map[string]string{
+		"profiles/claude.toml":                         profileWithRuntime("web"),
+		"runtimes/web/" + config.RuntimeConfigFilename: runtimeWithMissing,
+	})
+	r, err := resolve.Resolve(resolve.Input{Home: home, Profile: "claude"})
+	if err != nil {
+		t.Fatalf("Resolve() error: %v", err)
+	}
+	if len(r.RuntimeWarnings) != 1 || !strings.Contains(r.RuntimeWarnings[0], "gpu") {
+		t.Errorf("RuntimeWarnings = %v, want one mentioning gpu", r.RuntimeWarnings)
+	}
+}

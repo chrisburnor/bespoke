@@ -5,6 +5,7 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -89,7 +90,8 @@ type RuntimeContainer struct {
 }
 
 type RuntimeCompose struct {
-	File string `mapstructure:"file" toml:"file"`
+	File     string            `mapstructure:"file"     toml:"file"`
+	Overlays map[string]string `mapstructure:"overlays" toml:"overlays,omitempty"`
 }
 
 type RuntimeUsers struct {
@@ -122,6 +124,15 @@ type Profile struct {
 	Agent     ProfileAgent     `mapstructure:"agent"     toml:"agent"`
 	Bootstrap ProfileBootstrap `mapstructure:"bootstrap" toml:"bootstrap"`
 	Docs      ProfileDocs      `mapstructure:"docs"      toml:"docs"`
+	Overlays  ProfileOverlays  `mapstructure:"overlays"  toml:"overlays"`
+}
+
+// ProfileOverlays declares which named compose overlays this profile
+// requires from its runtime. Each name must appear in the runtime's
+// [compose.overlays] map; resolution fails otherwise. Compose applies
+// overlays in the order listed here (later files override earlier).
+type ProfileOverlays struct {
+	Required []string `mapstructure:"required" toml:"required"`
 }
 
 type ProfileAgent struct {
@@ -156,9 +167,56 @@ func LoadGlobal(home string) (*Global, []string, error) {
 }
 
 // LoadRuntime reads $BESPOKE_HOME/runtimes/<name>/runtime_config.toml.
-func LoadRuntime(home, name string) (*Runtime, []string, error) {
-	path := filepath.Join(home, "runtimes", name, RuntimeConfigFilename)
-	return loadTOML[Runtime](path)
+// It returns the parsed runtime, a slice of unrecognised dotted keys (same
+// shape as LoadGlobal), and a slice of human-readable warnings — currently
+// "compose overlay points at a file that does not exist on disk." Warnings
+// are informational; a missing overlay file only becomes a hard error if a
+// profile actually requires that overlay (checked at resolve time).
+func LoadRuntime(home, name string) (*Runtime, []string, []string, error) {
+	runtimeDir := filepath.Join(home, "runtimes", name)
+	path := filepath.Join(runtimeDir, RuntimeConfigFilename)
+	rt, unknown, err := loadTOML[Runtime](path)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	warnings := overlayWarnings(runtimeDir, rt.Compose.Overlays)
+	return rt, unknown, warnings, nil
+}
+
+// overlayWarnings stats each declared overlay file (relative to runtimeDir)
+// and returns a warning string for any that do not resolve to a regular
+// file. Sorted by overlay name so output is stable across runs.
+func overlayWarnings(runtimeDir string, overlays map[string]string) []string {
+	if len(overlays) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(overlays))
+	for name := range overlays {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var warnings []string
+	for _, name := range names {
+		file := overlays[name]
+		if file == "" {
+			warnings = append(warnings, fmt.Sprintf("compose.overlays.%s: empty path", name))
+			continue
+		}
+		full := filepath.Join(runtimeDir, file)
+		info, err := os.Stat(full)
+		if errors.Is(err, fs.ErrNotExist) {
+			warnings = append(warnings, fmt.Sprintf("compose.overlays.%s: file %q does not exist", name, file))
+			continue
+		}
+		if err != nil {
+			warnings = append(warnings, fmt.Sprintf("compose.overlays.%s: %v", name, err))
+			continue
+		}
+		if info.IsDir() {
+			warnings = append(warnings, fmt.Sprintf("compose.overlays.%s: %q is a directory", name, file))
+		}
+	}
+	return warnings
 }
 
 // LoadProfile reads $BESPOKE_HOME/profiles/<name>.toml.

@@ -33,9 +33,12 @@ var runtimeBuildCmd = &cobra.Command{
 		if _, err := os.Stat(runtimeDir); err != nil {
 			return fmt.Errorf("runtime %q: %w", args[0], err)
 		}
-		rt, _, err := config.LoadRuntime(home, args[0])
+		rt, _, warnings, err := config.LoadRuntime(home, args[0])
 		if err != nil {
 			return fmt.Errorf("loading runtime config: %w", err)
+		}
+		for _, w := range warnings {
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: runtime %s: %s\n", args[0], w)
 		}
 		composeFile := filepath.Join(runtimeDir, rt.Compose.File)
 		return execComposeBuild(g.Docker.Cmd, runtimeDir, composeFile, noCache)
