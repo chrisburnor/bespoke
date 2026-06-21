@@ -117,6 +117,20 @@ func TestVerify_ReportsParseErrorAndUnknownKey(t *testing.T) {
 	}
 }
 
+func TestVerify_ReportsMissingOverlayFileAsProblem(t *testing.T) {
+	runtimeWithMissing := goodRuntime + "\n[compose.overlays]\nollama = \"compose.ollama.yml\"\n"
+	fixtureHome(t, map[string]string{
+		"runtimes/web/" + config.RuntimeConfigFilename: runtimeWithMissing,
+	})
+	_, stderr, err := runRoot(t, "verify")
+	if err == nil {
+		t.Fatal("verify with missing overlay file: want error, got nil")
+	}
+	if !strings.Contains(stderr, "ollama") || !strings.Contains(stderr, "does not exist") {
+		t.Errorf("stderr = %q, want it to mention ollama and missing file", stderr)
+	}
+}
+
 func TestVerify_SilentSuccessStillReportsProblems(t *testing.T) {
 	fixtureHome(t, map[string]string{
 		"profiles/typo.toml": goodProfile + "\n[mystery]\nfoo = \"bar\"\n",

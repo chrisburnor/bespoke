@@ -64,13 +64,16 @@ func collectProblems(home string) []string {
 	}
 	for _, name := range runtimes {
 		path := filepath.Join(home, "runtimes", name, config.RuntimeConfigFilename)
-		_, unknown, err := config.LoadRuntime(home, name)
+		_, unknown, warnings, err := config.LoadRuntime(home, name)
 		if err != nil {
 			problems = append(problems, fmt.Sprintf("%s: %v", path, err))
 			continue
 		}
 		for _, k := range unknown {
 			problems = append(problems, fmt.Sprintf("%s: unknown key %q", path, k))
+		}
+		for _, w := range warnings {
+			problems = append(problems, fmt.Sprintf("%s: %s", path, w))
 		}
 	}
 

@@ -5,6 +5,19 @@ base = "node:20-slim"
 #     "vim",
 # ]
 
+[compose]
+# Compose file inside this runtime directory. Defaults to "docker-compose.yml"
+# if omitted. Change if you rename the file or want compose.yaml.
+file = "docker-compose.yml"
+
+# Named compose overlays this runtime offers. Profiles opt in by listing
+# names under [overlays].required; bespoke applies them as extra `-f`
+# flags in the order the profile lists them (later files override earlier).
+# Files referenced here that do not exist on disk produce a warning at
+# load time and a hard error only if a profile requires them.
+[compose.overlays]
+ollama = "compose.ollama.yml"
+
 [users]
 privileged_user = "root"
 agent_user = "agent"

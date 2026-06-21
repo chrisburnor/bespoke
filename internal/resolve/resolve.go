@@ -28,12 +28,15 @@ type Input struct {
 // Resolved is the output of Resolve. The Profile struct has any empty
 // fields backfilled from [defaults] in bespoke_config.toml (only
 // Profile.Runtime today); ProfilePath and RuntimePath point at the source
-// files / directories actually used.
+// files / directories actually used. RuntimeWarnings carries informational
+// messages from loading the runtime (e.g., declared overlay files that are
+// not on disk) so callers can surface them to the user.
 type Resolved struct {
-	Profile     *config.Profile
-	ProfilePath string
-	Runtime     *config.Runtime
-	RuntimePath string
+	Profile         *config.Profile
+	ProfilePath     string
+	Runtime         *config.Runtime
+	RuntimePath     string
+	RuntimeWarnings []string
 }
 
 // TODO: Delete this
@@ -73,17 +76,36 @@ func Resolve(in Input) (*Resolved, error) {
 	if err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("runtime %q (referenced by %s) not found at %s", profile.Runtime, profilePath, runtimeDir)
 	}
-	runtime, _, err := config.LoadRuntime(in.Home, profile.Runtime)
+	runtime, _, warnings, err := config.LoadRuntime(in.Home, profile.Runtime)
 	if err != nil {
 		return nil, fmt.Errorf("loading runtime at %s: %w", runtimeDir, err)
 	}
 
+	if err := validateProfileOverlays(profile, runtime, profilePath, runtimeDir); err != nil {
+		return nil, err
+	}
+
 	return &Resolved{
-		Profile:     profile,
-		ProfilePath: profilePath,
-		Runtime:     runtime,
-		RuntimePath: runtimeDir,
+		Profile:         profile,
+		ProfilePath:     profilePath,
+		Runtime:         runtime,
+		RuntimePath:     runtimeDir,
+		RuntimeWarnings: warnings,
 	}, nil
+}
+
+// validateProfileOverlays errors if the profile requires an overlay name
+// the runtime does not declare. File existence is not checked here — that
+// happens later when the absolute paths are assembled for docker compose —
+// but the early name check gives a much clearer error than letting compose
+// fail on a missing -f path.
+func validateProfileOverlays(profile *config.Profile, runtime *config.Runtime, profilePath, runtimeDir string) error {
+	for _, name := range profile.Overlays.Required {
+		if _, ok := runtime.Compose.Overlays[name]; !ok {
+			return fmt.Errorf("profile %s requires overlay %q but runtime at %s does not declare it under [compose.overlays]", profilePath, name, runtimeDir)
+		}
+	}
+	return nil
 }
 
 func resolveProfilePath(in Input, g *config.Global) (string, error) {

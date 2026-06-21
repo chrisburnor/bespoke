@@ -35,6 +35,8 @@ func resolveFromCmd(cmd *cobra.Command, args []string) (*resolve.Resolved, error
 type composeInput struct {
 	DockerCmd      string
 	RuntimeDir     string
+	ComposeFile    string
+	OverlayFiles   []string
 	RepoPath       string
 	HostUID        string
 	HostGID        string
@@ -46,13 +48,28 @@ type composeInput struct {
 
 // buildComposeRun returns the executable name, argv, and additional env
 // vars needed to invoke `docker compose run --rm agent` against the
-// resolved runtime. When AgentConfigDir is set, a `--volume` flag is
+// resolved runtime. The runtime dir is targeted via --project-directory
+// and -f so the docker child does not need its cwd changed — leaving the
+// child's cwd alone keeps tools like kitty (which inherit new-panel cwd
+// from the foreground process's /proc/<pid>/cwd) anchored to the user's
+// invocation directory. When AgentConfigDir is set, a `--volume` flag is
 // injected to bind-mount it at /agent inside the container, and
 // BESPOKE_AGENT_CONFIG_ENV is forwarded so the entrypoint can export the
 // agent-specific env var. Pure function — no filesystem or env access.
 func buildComposeRun(in composeInput) (name string, args []string, env []string) {
 	name = in.DockerCmd
-	args = []string{"compose", "run", "--rm"}
+	args = []string{
+		"compose",
+		"--project-directory", in.RuntimeDir,
+		"-f", in.ComposeFile,
+	}
+	// Overlays appear after the base compose file. Compose treats later -f
+	// files as overrides of earlier ones, so the harness's declaration order
+	// becomes the precedence order.
+	for _, overlay := range in.OverlayFiles {
+		args = append(args, "-f", overlay)
+	}
+	args = append(args, "run", "--rm")
 	if in.AgentConfigDir != "" {
 		args = append(args, "--volume", in.AgentConfigDir+":/agent")
 	}
@@ -98,9 +115,15 @@ func composeInputFor(g *config.Global, r *resolve.Resolved, repoPath, cmd string
 			gid = u.Gid
 		}
 	}
+	overlayFiles, err := resolveOverlayFiles(r, runtimeAbs)
+	if err != nil {
+		return composeInput{}, err
+	}
 	return composeInput{
 		DockerCmd:      g.Docker.Cmd,
 		RuntimeDir:     runtimeAbs,
+		ComposeFile:    filepath.Join(runtimeAbs, r.Runtime.Compose.File),
+		OverlayFiles:   overlayFiles,
 		RepoPath:       repoAbs,
 		HostUID:        uid,
 		HostGID:        gid,
@@ -109,6 +132,30 @@ func composeInputFor(g *config.Global, r *resolve.Resolved, repoPath, cmd string
 		AgentConfigDir: r.Profile.Agent.AgentConfigDir,
 		AgentConfigEnv: r.Profile.Agent.AgentConfigEnv,
 	}, nil
+}
+
+// resolveOverlayFiles walks the profile's required overlay names, looks up
+// each in the runtime's overlay map (resolve.Resolve has already verified
+// every name is present), joins with runtimeAbs, and stats the result.
+// Returns a hard error if any required overlay file is missing — at this
+// point the harness has explicitly asked for it, so the load-time warning
+// is no longer informational. Order matches the profile's declaration so
+// compose precedence is predictable.
+func resolveOverlayFiles(r *resolve.Resolved, runtimeAbs string) ([]string, error) {
+	required := r.Profile.Overlays.Required
+	if len(required) == 0 {
+		return nil, nil
+	}
+	out := make([]string, 0, len(required))
+	for _, name := range required {
+		rel := r.Runtime.Compose.Overlays[name]
+		full := filepath.Join(runtimeAbs, rel)
+		if _, err := os.Stat(full); err != nil {
+			return nil, fmt.Errorf("overlay %q (declared by runtime as %q) for profile %s: %w", name, rel, r.ProfilePath, err)
+		}
+		out = append(out, full)
+	}
+	return out, nil
 }
 
 // runAgent is the shared entry point for `agent run`, `agent shell`, and
@@ -127,6 +174,9 @@ func runAgent(cmd *cobra.Command, args []string, extractCMD func(*config.Profile
 	r, err := resolveFromCmd(cmd, args)
 	if err != nil {
 		return err
+	}
+	for _, w := range r.RuntimeWarnings {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: runtime %s: %s\n", r.RuntimePath, w)
 	}
 	cmdStr := extractCMD(r.Profile)
 	if cmdStr == "" {
@@ -147,7 +197,6 @@ func execComposeRun(in composeInput) error {
 		return errors.New("docker.cmd is empty (no default applied?)")
 	}
 	c := exec.Command(name, args...)
-	c.Dir = in.RuntimeDir
 	c.Env = append(os.Environ(), extraEnv...)
 	c.Stdin = os.Stdin
 	c.Stdout = os.Stdout

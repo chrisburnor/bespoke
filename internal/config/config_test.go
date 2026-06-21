@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -120,7 +121,7 @@ gid = "1000"
 [extra]
 note = "ignored"
 `)
-	rt, unknown, err := LoadRuntime(home, "web")
+	rt, unknown, warnings, err := LoadRuntime(home, "web")
 	if err != nil {
 		t.Fatalf("LoadRuntime() error: %v", err)
 	}
@@ -133,8 +134,86 @@ note = "ignored"
 	if rt.Host.UID != "1000" {
 		t.Errorf("host.uid = %q, want 1000", rt.Host.UID)
 	}
+	if rt.Compose.File != "docker-compose.yml" {
+		t.Errorf("compose.file = %q, want \"docker-compose.yml\" (default)", rt.Compose.File)
+	}
 	if !slices.Contains(unknown, "extra.note") {
 		t.Errorf("unknown = %v, want to contain extra.note", unknown)
+	}
+	if len(warnings) != 0 {
+		t.Errorf("warnings = %v, want none", warnings)
+	}
+}
+
+func TestLoadRuntime_ComposeFileOverride(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, "runtimes", "web")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, RuntimeConfigFilename), `
+[compose]
+file = "compose.yaml"
+`)
+	rt, _, _, err := LoadRuntime(home, "web")
+	if err != nil {
+		t.Fatalf("LoadRuntime() error: %v", err)
+	}
+	if rt.Compose.File != "compose.yaml" {
+		t.Errorf("compose.file = %q, want \"compose.yaml\"", rt.Compose.File)
+	}
+}
+
+func TestLoadRuntime_OverlayWarningsWhenFileMissing(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, "runtimes", "web")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// compose.ollama.yml is declared but not present on disk.
+	// compose.gpu.yml is declared AND present — should not warn.
+	if err := os.WriteFile(filepath.Join(dir, "compose.gpu.yml"), []byte(""), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, RuntimeConfigFilename), `
+[compose]
+file = "docker-compose.yml"
+
+[compose.overlays]
+ollama = "compose.ollama.yml"
+gpu = "compose.gpu.yml"
+`)
+	rt, _, warnings, err := LoadRuntime(home, "web")
+	if err != nil {
+		t.Fatalf("LoadRuntime() error: %v", err)
+	}
+	if rt.Compose.Overlays["ollama"] != "compose.ollama.yml" {
+		t.Errorf("ollama overlay = %q, want compose.ollama.yml", rt.Compose.Overlays["ollama"])
+	}
+	if len(warnings) != 1 {
+		t.Fatalf("warnings = %v, want exactly one (ollama)", warnings)
+	}
+	if !strings.Contains(warnings[0], "ollama") || !strings.Contains(warnings[0], "does not exist") {
+		t.Errorf("warning = %q, want it to mention ollama and missing file", warnings[0])
+	}
+}
+
+func TestLoadRuntime_OverlayDirectoryWarning(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, "runtimes", "web")
+	if err := os.MkdirAll(filepath.Join(dir, "subdir"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, RuntimeConfigFilename), `
+[compose.overlays]
+bad = "subdir"
+`)
+	_, _, warnings, err := LoadRuntime(home, "web")
+	if err != nil {
+		t.Fatalf("LoadRuntime() error: %v", err)
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "directory") {
+		t.Errorf("warnings = %v, want exactly one mentioning directory", warnings)
 	}
 }
 
@@ -183,7 +262,7 @@ func TestLoadRuntime_ParseError(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(dir, RuntimeConfigFilename), "not = valid = toml [[[")
-	if _, _, err := LoadRuntime(home, "broken"); err == nil {
+	if _, _, _, err := LoadRuntime(home, "broken"); err == nil {
 		t.Fatal("LoadRuntime() of malformed file: want error, got nil")
 	}
 }

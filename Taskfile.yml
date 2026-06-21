@@ -12,6 +12,13 @@ tasks:
     cmds:
       - go install github.com/chrisburnor/bespoke
 
+  install:
+    desc: install locally
+    dir: bespoke
+    cmds:
+      - go install bespoke
+
+
   test:
     desc: Run the bespoke CLI unit tests.
     cmds:

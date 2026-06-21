@@ -1,0 +1,48 @@
+# Example profile that runs Charm's crush (https://github.com/charmbracelet/crush)
+# against an ollama model on the host. This is a reference, not a generated
+# scaffold — copy to $BESPOKE_HOME/profiles/crush.toml and edit before use.
+#
+# What this profile assumes:
+#   1. crush is installed in the runtime container. The default Bespoke
+#      runtime template does not install it; you will need to add an apt /
+#      npm / go install step to setup.sh, or extend Dockerfile, in whichever
+#      runtime you point this profile at.
+#   2. The host is running ollama on a unix socket (see compose.ollama.yml
+#      in the runtime template). The [overlays] block below wires that in.
+#   3. crush is configured to use ollama as its model provider. That config
+#      lives in crush's own config file inside agent_config_dir below.
+#      Verify the env-var name (CRUSH_CONFIG_HOME) against your installed
+#      crush version — this is the convention as of writing but may shift.
+#   4. Known wart: the default runtime's docker-compose.yml still declares
+#      ANTHROPIC_API_KEY as a hard-required env var (will be fixed as part
+#      of generalizing the runtime's `${VAR:?}` placeholders). Until then,
+#      export ANTHROPIC_API_KEY=unused-for-ollama in your shell so compose
+#      parses the file.
+
+runtime = "default"
+
+[agent]
+# crush opens a TUI by default. If you want a non-interactive mode, change
+# this to whatever flag crush exposes (e.g. `crush --headless` if/when it
+# adds one).
+agent_command = "crush"
+shell_command = "bash"
+
+# Bind-mount your host-side crush config into the container. Put your
+# ollama model selection, system prompt, etc. into the files inside this
+# directory before running.
+agent_config_dir = "/replace/with/absolute/host/path/to/crush-config"
+agent_config_env = "CRUSH_CONFIG_HOME"
+
+[bootstrap]
+path = "./bootstrap.sh"
+
+[docs]
+path = "./docs"
+allowed_sources = []
+
+# Require the ollama overlay from the runtime. The default runtime template
+# declares this overlay; if you fork it, make sure [compose.overlays] in
+# the runtime's runtime_config.toml still lists "ollama".
+[overlays]
+required = ["ollama"]

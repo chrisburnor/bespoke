@@ -33,21 +33,36 @@ var runtimeBuildCmd = &cobra.Command{
 		if _, err := os.Stat(runtimeDir); err != nil {
 			return fmt.Errorf("runtime %q: %w", args[0], err)
 		}
-		return execComposeBuild(g.Docker.Cmd, runtimeDir, noCache)
+		rt, _, warnings, err := config.LoadRuntime(home, args[0])
+		if err != nil {
+			return fmt.Errorf("loading runtime config: %w", err)
+		}
+		for _, w := range warnings {
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: runtime %s: %s\n", args[0], w)
+		}
+		composeFile := filepath.Join(runtimeDir, rt.Compose.File)
+		return execComposeBuild(g.Docker.Cmd, runtimeDir, composeFile, noCache)
 	},
 }
 
-// execComposeBuild runs `docker compose build [--no-cache] agent` in
-// runtimeDir. The runtime's docker-compose.yml interpolates several
-// `${VAR:?...}` env vars at parse time (CMD, ANTHROPIC_API_KEY,
+// execComposeBuild runs `docker compose build [--no-cache] agent` against
+// the runtime's compose file. The runtime is targeted with --project-directory
+// and -f so the docker child does not need its cwd changed (see
+// agent_helpers.go for the kitty/cwd rationale). The compose file interpolates
+// several `${VAR:?...}` env vars at parse time (CMD, ANTHROPIC_API_KEY,
 // BESPOKE_RUNTIME_DIR, BESPOKE_REPO_PATH); build doesn't actually use them,
 // but compose still demands they exist, so this fills in throwaway values
 // for ones the host hasn't set.
-func execComposeBuild(dockerCmd, runtimeDir string, noCache bool) error {
+func execComposeBuild(dockerCmd, runtimeDir, composeFile string, noCache bool) error {
 	if dockerCmd == "" {
 		return errors.New("docker.cmd is empty (no default applied?)")
 	}
-	args := []string{"compose", "build"}
+	args := []string{
+		"compose",
+		"--project-directory", runtimeDir,
+		"-f", composeFile,
+		"build",
+	}
 	if noCache {
 		args = append(args, "--no-cache")
 	}
@@ -59,7 +74,6 @@ func execComposeBuild(dockerCmd, runtimeDir string, noCache bool) error {
 	}
 
 	c := exec.Command(dockerCmd, args...)
-	c.Dir = runtimeDir
 	c.Env = buildComposeBuildEnv(u.Uid, u.Gid, runtimeDir)
 	c.Stdin = os.Stdin
 	c.Stdout = os.Stdout

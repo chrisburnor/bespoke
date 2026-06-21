@@ -18,3 +18,9 @@ path = "./bootstrap.sh"
 [docs]
 path = "./docs"
 allowed_sources = ["docs.rs"]
+
+# Compose overlays this profile needs from its runtime. Names listed here
+# must appear in the runtime's [compose.overlays] map; resolution errors
+# otherwise. Order matters — compose applies later overlays as overrides.
+# [overlays]
+# required = ["ollama"]
